@@ -1,121 +1,127 @@
 # Herdr Anywhere
 
-**电脑多项目 AI 指挥台 × 手机 T3 原生无缝续聊**——面向 Windows + WSL 重度 Codex / Claude Code / Antigravity 用户的完整 Herdr 布局与远程协同套件。
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-> 在电脑上用 Herdr 高效管理几十个项目与多路 Agent 会话；离开工位拿起手机，打开官方 **T3 Code** App 直接接着聊正在跑的同一个会话——**原生气泡、原生审批按钮、零延迟、0 额外 Token、电脑聊完自动同步，连 T3 缺失的 Antigravity 5h/周额度也一并补齐。**
+**Desktop Multi-Project AI Command Center × Native T3 Mobile Continuation** — a complete [Herdr](https://herdr.dev) layout, mod suite, and mobile bridge built for heavy Windows + WSL **Codex**, **Claude Code**, and **Antigravity** users.
 
-![Herdr Anywhere](preview.png)
-
----
-
-## 为什么做 Herdr Anywhere？
-
-用过多个 AI Coding CLI（Codex / Claude Code / Antigravity）的人通常会遇到四个痛点：
-1. **离开电脑就失联**：电脑上跑着长任务或等确认，手机只能连丑陋的 SSH 小黑框，屏幕小、难操作；
-2. **手机电脑两张皮**：在手机新开会话没有电脑的现场上下文，回到电脑又接不上；
-3. **多项目多会话难管**：几十个项目切来切去、弹窗确认频繁打断、每个会话花了多少 Token 看不清；
-4. **额度分散难盯**：T3 手机端 `Usage → Limits` 默认看不到 Antigravity 的 5h 与周剩余额度。
-
-**Herdr Anywhere 一套全解决。**
+> Run dozens of projects and parallel AI coding agents cleanly on your PC with Herdr. Step away from your desk, pick up your phone, and open the official **T3 Code** app to continue the exact same live session—with **native chat bubbles, native approval buttons, zero latency, zero extra tokens, automatic PC-to-phone sync, and Antigravity 5h/weekly quota tracking right inside T3**.
 
 ---
 
-## 核心亮点
+## Why Herdr Anywhere?
 
-### 📱 手机 T3 原生无缝续聊（不是远程终端，是原生聊天！）
-- **告别手机小黑框，全原生交互**：通过纯本地 ACP v1 协议桥（`herdr-t3-bridge`），把电脑 Herdr 正在运行的 Codex / Claude Code / Antigravity 终端直接映射为官方 T3 App 里的**原生 Markdown 气泡、思考折叠、工具调用卡片和审批按钮**。
-- **毫秒级直达，0 额外 Token**：没有任何中间大模型转发或总结，手机打字直达电脑原终端，回复直接解析本地结构化 JSONL 实时回传，Token 消耗与电脑键盘直打完全一致。
-- **电脑 ⇄ 手机无感双向同步**：
-  - 电脑端刚聊完一轮，后台轻量进程（平时仅 `stat` 文件大小，近乎 0% CPU）2 秒内自动将「用户消息 + 最终回复」镜像成手机端原生气泡，**手机点开即看最新上下文**；
-  - 手机发消息直达电脑原终端，回到电脑窗格上下文 100% 连续。
-- **终端退出了也能自动续聊**：电脑上的原终端哪怕中途关了或重启了，手机继续发消息时后台会自动在原项目目录按原会话 ID 重新拉起并由桌面 Herdr 自动接纳，真正做到**永不断联**。
-- **一线程管全目录（`/resume` 原生选择卡片）**：不必每个会话都同步一次！右键项目接入入口后，手机发 `/resume` 直接弹出 **T3 原生上下可选卡片**，列出同目录下所有在线与历史会话，点选即切换或自动拉起续聊。
-- **打通 T3 原生缺失的 Antigravity 5h / 周额度**：
-  - 后台 `herdr-quota.service` 自动接入 T3 的 `Usage → Limits`，**手机端直接并排查看 Codex 与 Antigravity（Gemini + Claude/GPT 两组）的 5h / 周额度与重置倒计时**；
-  - 聊天内发 `/status` 同样秒查当前终端状态、全账号 5h/周额度与本会话精确 Token 用量。
-- **按需勾选，清爽不污染侧栏**：窗格顶栏一键 **`接入 T3`**、底栏 **`T3 同步`** 批量勾选、项目右键一键接入，想同步哪个就同步哪个；内置防抢占保护，绝不破坏 WSL 代理环境。
+If you run multiple AI coding CLIs (`Codex`, `Claude Code`, `Antigravity`) every day, you probably hit four recurring frustrations:
 
-### 🖥️ 桌面多项目 AI 指挥台
-- **中文多级项目分组树（`cli-projects`）**：支持置顶、折叠分组、实时运行态图标（运行中 / 待确认 / 已完成 / 空闲）与在线会话数统计；左栏收窄后自动切换紧凑图标栏；添加项目支持系统选择器 + WSL `wslpath` 自动转换。
-- **单窗格精确会话 Token 用量（`cli-pane` + `cli-usage`）**：每个 Codex / Claude Code / Antigravity 窗格顶栏内置 **`会话用量`** 按钮，按 PID 精确锁定当前会话，每 12 秒自动刷新请求数、非缓存输入、缓存读写、输出与上下文占比。
-- **Windows 桌面通知 + 消息记录 + 一键快捷审批（`cli-tabs` + `cli-alert-history` + `wsl-hooks`）**：
-  - 任务完成或卡在审批时弹出 Windows Toast，点击直达对应窗格；右下角 **`消息记录`** 留存最近 100 条提醒；
-  - 可选开启 `wsl-hooks/herdr-win-approval.py`，Codex / Claude Code 的简短 Shell 权限确认**不用切回窗口，直接在 Windows 弹窗里点「仅允许本次 / 拒绝 / 查看会话」**。
-- **高自治 + 安全护栏启动预设（`programs.json`）**：默认给三大 Agent 配好“省去频繁回车、同时保留安全边界”的启动参数：
-  - Codex：`codex --no-daemon --approve-for-me`（官方 `2. Approve for me` 自动安全审查）
-  - Claude Code：`claude --permission-mode auto`
-  - Antigravity：`agy --mode auto`
+1. **Disconnected the moment you leave your desk**: long tasks or permission prompts stall on your PC, leaving you stuck squinting at a tiny mobile SSH terminal.
+2. **Split brain between PC and phone**: starting a fresh mobile chat loses your desktop terminal context, and returning to your PC means losing the mobile thread.
+3. **Chaotic multi-project juggling**: switching across dozens of workspaces, losing track of which agent is blocked on approval, and having no clear view of per-session token spend.
+4. **Fragmented quota visibility**: T3's `Usage → Limits` view does not natively show Antigravity's 5-hour and weekly quota limits.
+
+**Herdr Anywhere solves all four in one integrated setup.**
 
 ---
 
-## 手机端斜杠命令一览（全部本地秒回，0 Token）
+## Highlights
 
-| 命令 | 作用 |
+### 📱 Native T3 Mobile Continuation (Not a Remote Terminal — Native Chat!)
+
+- **Ditch tiny SSH boxes for native UI**: a pure-local ACP v1 protocol bridge (`herdr-t3-bridge`) maps your live desktop Herdr terminals (`Codex` / `Claude Code` / `Antigravity`) directly into the official T3 Code app—complete with **native Markdown bubbles, collapsible reasoning, tool-call cards, and one-tap approval buttons**.
+- **Millisecond delivery, 0 extra tokens**: no intermediary LLM proxy or summarizer. Messages sent from your phone go straight into the live desktop terminal, and replies stream back by parsing local structured JSONL logs—exact same token usage as typing on your keyboard.
+- **Seamless PC ⇄ Phone two-way sync**:
+  - Finished a turn on your PC? A lightweight background mirror (stat-only when idle, near-0% CPU) automatically pushes the user prompt + final reply to your phone as native bubbles within ~2 seconds, so **your phone is always up to date the instant you open it**.
+  - Reply from your phone and it injects directly into your desktop terminal, keeping your PC pane 100% continuous when you get back.
+- **Auto-resume even if the desktop terminal closed**: if the original PC terminal exited or restarted, sending a message from T3 mobile automatically relaunches the session in the original directory by its native session UUID and lets desktop Herdr adopt it—**never lose a thread**.
+- **One thread for an entire project (`/resume` interactive picker card)**: no need to sync every tab manually. Bind a project once, then type `/resume` on your phone to pop a **native T3 interactive picker card** listing all live and disk-history sessions in that directory—tap to switch or auto-resume.
+- **Brings Antigravity 5h / weekly quotas into T3**:
+  - Background `herdr-quota.service` plugs directly into T3's native `Usage → Limits` view, showing **Codex alongside Antigravity (Gemini + Claude/GPT pools) 5h & weekly quotas with reset countdowns**.
+  - Type `/status` in chat anytime to check terminal binding status, all account 5h/weekly quotas, and exact per-session token usage.
+- **Opt-in sync, clutter-free sidebar**: toggle per pane with **`接入 T3`** in the pane header, batch-select via **`T3 同步`** in the status bar, or right-click any project in the sidebar. Built-in autostart guard ensures background services never hijack your WSL proxy environment.
+
+### 🖥️ Desktop Multi-Project AI Command Center
+
+- **Grouped Project Tree (`cli-projects`)**: pinned section on top, collapsible folders, real-time status icons (working / blocked / done / idle), and active session counts. Automatically collapses into a compact icon rail when narrowed; supports native folder picking with automatic WSL `wslpath` conversion.
+- **Exact Per-Pane Session Token Usage (`cli-pane` + `cli-usage`)**: every Codex / Claude Code / Antigravity pane header includes a **`会话用量`** button locked to that exact pane's PID and native session UUID, refreshing every 12 seconds with request count, uncached input, cache read/write, output, context percentage, and estimated cost.
+- **Windows Toast Alerts + Alert History + Quick Toast Approval (`cli-tabs` + `cli-alert-history` + `wsl-hooks`)**:
+  - Pops a Windows Toast notification whenever an agent finishes or blocks on approval; clicking jumps straight to the source pane. Bottom-right **`消息记录`** keeps the latest 100 alerts.
+  - Optional `wsl-hooks/herdr-win-approval.py` adds **Allow once / Deny / View session** action buttons directly inside the Windows Toast for short Codex / Claude Code shell permission prompts—approve without even switching windows.
+- **High-Autonomy + Guardrail Launch Presets (`programs.json`)**: optional ready-to-use launch presets that cut down repetitive confirmation prompts while keeping safety guardrails intact:
+  - Codex: `codex --no-daemon --approve-for-me`
+  - Claude Code: `claude --permission-mode auto`
+  - Antigravity: `agy --mode auto`
+
+---
+
+## Mobile Slash Commands (Local, Instant, 0 Tokens)
+
+| Command | Description |
 | :--- | :--- |
-| `/resume` | 弹出 T3 原生交互选择卡片，一键切换同目录所有在线终端或自动拉起磁盘历史会话（也支持 `/resume 2` 或关键词直达） |
-| `/status` | 秒查当前绑定终端状态、**Codex + Antigravity 5h/周额度与重置倒计时**、本会话 Token 与上下文占比 |
-| `/sync` | 手动增量同步电脑端记录，或 `/sync 10` 回看最近 10 条电脑端完整对话 |
-| `/new codex\|claude\|agy` | 直接在电脑当前项目目录新建对应 Agent 会话并无缝切换过去 |
+| `/resume` | Opens a native T3 interactive picker card to switch between all live terminals and disk-history sessions in the same directory (also supports `/resume 2` or keyword matching) |
+| `/status` | Shows bound terminal state, **Codex + Antigravity 5h/weekly quotas & reset countdowns**, and exact session token usage / context ratio |
+| `/sync` | Pulls recent PC-side conversation turns on demand, or `/sync 10` to replay the last 10 desktop turns |
+| `/new codex\|claude\|agy` | Spawns a fresh agent session in the current project directory on your PC and switches the mobile thread to it seamlessly |
 
 ---
 
-## 仓库结构
+## Repository Structure
 
 ```text
 herdr-anywhere/
-├── RECIPE.md                          # Herdr 官方规范配方（用于 AI 一键安装与 herdr.dev 收录）
-├── preview.png                        # 窗口效果截图
+├── README.md                          # English documentation
+├── README.zh-CN.md                    # Simplified Chinese documentation
+├── RECIPE.md                          # Herdr layout recipe (for AI one-click install)
 ├── layouts/
-│   └── herdr-anywhere.json            # 完整桌面布局
+│   └── herdr-anywhere.json            # Full desktop layout definition
 ├── mods/
-│   ├── cli-projects/                  # 左侧中文项目分组树（初始为空模板）
-│   ├── cli-tabs/                      # 顶部标签栏与 Windows 弹窗通知
-│   ├── cli-pane/                      # 窗格顶栏（会话用量 + 一键接入 T3）
-│   ├── cli-usage/                     # 会话精确 Token 统计
-│   ├── cli-alert-history/             # 右下角消息记录（最近 100 条）
-│   └── cli-t3-sync/                   # 右下角 T3 批量同步弹窗
-├── programs.json                      # 可选：三大 Agent 高自治+安全护栏启动预设
-├── install.ps1                        # Windows 一键安装脚本
-├── wsl-hooks/                         # 可选：Windows 弹窗快捷审批钩子
+│   ├── cli-projects/                  # Grouped project tree sidebar (clean empty catalog)
+│   ├── cli-tabs/                      # Workspace tab bar & Windows Toast notifier
+│   ├── cli-pane/                      # Pane header (Session Usage + one-click T3 bind)
+│   ├── cli-usage/                     # Exact PID-to-session token usage tracker
+│   ├── cli-alert-history/             # Bottom-right alert history popup (last 100 alerts)
+│   └── cli-t3-sync/                   # Bottom-right T3 batch sync manager
+├── programs.json                      # Optional: high-autonomy agent launch presets
+├── install.ps1                        # Windows one-click installer
+├── wsl-hooks/                         # Optional: interactive Windows Toast approval hook
 │   ├── herdr-win-approval.py
 │   └── install-hooks.sh
-└── herdr-t3-bridge/                   # 可选：WSL → T3 Code 手机端无缝同步与额度服务
+└── herdr-t3-bridge/                   # Optional: WSL → T3 Code mobile bridge & quota service
 ```
 
 ---
 
-## 安装方式
+## Installation
 
-### 方式一：Herdr 原生 AI 一键安装（推荐）
-打开 Herdr，把本仓库地址直接发给你的 Agent（Codex / Claude Code / Antigravity）：
-> “帮我安装这个 Herdr 布局：`https://github.com/dfx1822375/herdr-anywhere`”
+### Option 1: Herdr Native AI One-Click Install (Recommended)
 
-Agent 会按 Herdr `AGENTS.md` 规范自动审计权限、复制 `layouts/` 与 `mods/`（绝不覆盖你已有文件）、自动适配本机环境、跑完 `herdr-app check` 并切到 `herdr-anywhere` 布局（随时按 `Ctrl+Shift+L` 切回原布局）。
+Open Herdr and send this repository URL to your AI agent (Codex / Claude Code / Antigravity):
 
-### 方式二：一键脚本安装（Windows + WSL）
+> "Install this Herdr layout for me: `https://github.com/dfx1822375/herdr-anywhere`"
 
-1. **安装桌面端布局与 6 个 Mod（Windows PowerShell）**：
+Following Herdr's `AGENTS.md` workflow, the agent will audit permissions, copy `layouts/` and `mods/` without overwriting your existing files, adapt local paths, run `herdr-app check`, and switch to the `herdr-anywhere` layout (press `Ctrl+Shift+L` anytime to switch back).
+
+### Option 2: Scripted Install (Windows + WSL)
+
+1. **Install the desktop layout & 6 mods (Windows PowerShell)**:
    ```powershell
    git clone https://github.com/dfx1822375/herdr-anywhere.git
    cd herdr-anywhere
 
-   # 仅安装布局与 Mod（不动现有 shared.json / programs.json）
+   # Install layout and mods only (leaves existing shared.json / programs.json untouched)
    .\install.ps1
 
-   # 如需同时启用三大 Agent 高自治启动参数（自动备份原 programs.json）：
+   # Optional: also apply the high-autonomy launch presets (backs up existing programs.json)
    .\install.ps1 -IncludePrograms
    ```
-   装完后在 Herdr 里按 `Ctrl+Shift+L` 切到 **`herdr-anywhere`** 即可。
+   Then press `Ctrl+Shift+L` in Herdr and select **`herdr-anywhere`**.
 
-2. **（可选，强烈推荐）启用手机 T3 无缝续聊 + Antigravity 额度（WSL 终端）**：
-   > 前置条件：WSL 中已安装并运行 `herdr-core`（`hc`）与 `t3`（T3 Code Server）。
+2. **(Optional, Recommended) Enable T3 Mobile Continuation + Antigravity Quotas (WSL)**:
+   > Prerequisite: `herdr-core` (`hc`) and `t3` (T3 Code Server) installed and running in WSL.
    ```bash
    cd ~/herdr-anywhere/herdr-t3-bridge
    ./install.sh
    herdr-t3-sync status
    ```
 
-3. **（可选）启用 Windows 弹窗「仅允许本次 / 拒绝」快捷审批（WSL 终端）**：
+3. **(Optional) Enable Interactive Windows Toast Approval Buttons (WSL)**:
    ```bash
    cd ~/herdr-anywhere/wsl-hooks
    ./install-hooks.sh
@@ -123,17 +129,11 @@ Agent 会按 Herdr `AGENTS.md` 规范自动审计权限、复制 `layouts/` 与 
 
 ---
 
-## 发布到 Herdr 官方社区（`herdr.dev/layouts`）
+## Privacy & Security
 
-1. 截取一张不含私密项目名的 Herdr 窗口截图，保存为根目录 `preview.png`；
-2. 推送到公开 GitHub 仓库；
-3. 在 GitHub 仓库右侧 **About → Topics** 添加标签 **`herdr-layout`**，约 1 小时内即会自动出现在 [herdr.dev/layouts](https://herdr.dev/layouts)。
-
-## 隐私与安全设计
-
-- 仓库已完成全量脱敏：`mods/cli-projects/catalog.js` 为空模板，不含任何个人路径、账号、会话 ID、密钥或 `.exe` 预编译二进制；
-- 所有跨 Windows / WSL 路径均动态探测（支持 `HERDR_SHARED_JSON`、`HERDR_WSL_HOME`、`HERDR_TOAST_SCRIPT` 覆盖）；
-- `herdr-t3-bridge` 为纯 Python 3 标准库实现，零第三方依赖、零 LLM 中转、不额外消耗任何 Token。
+- **Clean & sanitized**: `mods/cli-projects/catalog.js` ships as an empty template with zero personal paths, accounts, session UUIDs, secrets, or precompiled `.exe` binaries.
+- **Zero hardcoded paths**: all Windows/WSL bridges auto-discover paths dynamically (with optional overrides via `HERDR_SHARED_JSON`, `HERDR_WSL_HOME`, and `HERDR_TOAST_SCRIPT`).
+- **Pure Python 3 stdlib**: `herdr-t3-bridge` has zero third-party dependencies, zero external relay servers, and consumes zero extra LLM tokens.
 
 ## License
 

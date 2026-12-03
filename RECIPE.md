@@ -2,8 +2,6 @@
 
 A desktop-to-mobile AI coding command center for Herdr (Windows + WSL), pairing a grouped project-tree workbench, per-pane exact session token usage popups, and Windows interactive toast notifications with zero-latency, zero-extra-token **T3 Code** mobile continuation—so you can start Codex, Claude Code, or Antigravity on your PC and seamlessly continue, approve, switch sessions, and track 5h/weekly quotas right from your phone.
 
-![Herdr Anywhere](preview.png)
-
 ## What you see
 
 - **Left sidebar (`sidebar`, 300px wide, `chrome` background, collapses to 44px compact rail / 76px on macOS):**
