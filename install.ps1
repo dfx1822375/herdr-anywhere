@@ -1,0 +1,76 @@
+param(
+  [switch]$IncludePrograms,
+  [switch]$SkipCompileAlertExe,
+  [string]$TargetDir = (Join-Path $env:USERPROFILE ".config\herdr-app")
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+Write-Host "==> Installing Herdr Anywhere into $TargetDir" -ForegroundColor Cyan
+
+$LayoutsDst = Join-Path $TargetDir "layouts"
+$ModsDst = Join-Path $TargetDir "mods"
+New-Item -ItemType Directory -Force -Path $LayoutsDst, $ModsDst | Out-Null
+
+# 1. Install layout
+Copy-Item -Force (Join-Path $RepoRoot "layouts\herdr-anywhere.json") (Join-Path $LayoutsDst "herdr-anywhere.json")
+Write-Host "  [+] layouts\herdr-anywhere.json"
+
+# 2. Install all 6 custom mods (never touches shared.json, data/, or built-in mods)
+$Mods = @("cli-projects", "cli-tabs", "cli-pane", "cli-usage", "cli-alert-history", "cli-t3-sync")
+foreach ($m in $Mods) {
+  $src = Join-Path $RepoRoot "mods\$m"
+  $dst = Join-Path $ModsDst $m
+  New-Item -ItemType Directory -Force -Path $dst | Out-Null
+  Get-ChildItem -Path $src -File | ForEach-Object {
+    Copy-Item -Force $_.FullName (Join-Path $dst $_.Name)
+  }
+  Write-Host "  [+] mods\$m"
+}
+
+# 3. Optionally install programs.json (with backup if one already exists)
+if ($IncludePrograms) {
+  $progDst = Join-Path $TargetDir "programs.json"
+  if (Test-Path $progDst) {
+    $bak = "$progDst.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+    Copy-Item -Force $progDst $bak
+    Write-Host "  [i] Backed up existing programs.json -> $bak" -ForegroundColor Yellow
+  }
+  Copy-Item -Force (Join-Path $RepoRoot "programs.json") $progDst
+  Write-Host "  [+] programs.json (safer high-autonomy presets)"
+}
+
+# 4. Optionally compile focus-alert.cs -> focus-alert.exe for faster Windows Toast activation
+if (-not $SkipCompileAlertExe) {
+  $csPath = Join-Path $ModsDst "cli-tabs\focus-alert.cs"
+  $exePath = Join-Path $ModsDst "cli-tabs\focus-alert.exe"
+  $cscCandidates = @(
+    "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe",
+    "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+  )
+  $csc = $cscCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+  if ($csc -and (Test-Path $csPath)) {
+    try {
+      & $csc /nologo /target:winexe /out:$exePath $csPath | Out-Null
+      if (Test-Path $exePath) {
+        Write-Host "  [+] Compiled mods\cli-tabs\focus-alert.exe"
+      }
+    } catch {
+      Write-Host "  [!] Optional csc.exe compile skipped (will fall back to focus-alert.vbs): $_" -ForegroundColor Yellow
+    }
+  } else {
+    Write-Host "  [i] .NET csc.exe not found; notifications will use focus-alert.vbs fallback." -ForegroundColor Yellow
+  }
+}
+
+# 5. Run herdr-app check if installed
+$HerdrExe = Join-Path $env:LOCALAPPDATA "Programs\herdr-app\herdr-app.exe"
+if (Test-Path $HerdrExe) {
+  Write-Host "==> Running herdr-app check..." -ForegroundColor Cyan
+  & $HerdrExe check
+}
+
+Write-Host ""
+Write-Host "Done! Open Herdr and press Ctrl+Shift+L to switch to 'herdr-anywhere'." -ForegroundColor Green
+Write-Host "Optional (WSL): run ./herdr-t3-bridge/install.sh to enable T3 mobile sync & Antigravity quota." -ForegroundColor Gray

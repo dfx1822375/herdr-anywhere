@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "herdr-t3-bridge"
+version = "0.2.0"
+description = "Native ACP bridge syncing selected Herdr sessions into T3 Code mobile chat"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+herdr-acp = "herdr_t3_bridge.acp_server:main"
+herdr-t3-sync = "herdr_t3_bridge.sync_cli:main"

@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+
+# Herdr runtime & generated files (never commit)
+gpui-kit.d.ts
+jsconfig.json
+*.error
+focus-alert.exe
+shared.json
+seen.json
+installed.json
+view.json
+window.json
+windows.json
+data/
+telemetry/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

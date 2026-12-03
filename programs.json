@@ -1,0 +1,13 @@
+{
+  "programs": {
+    "codex": {
+      "run": ["codex", "--no-daemon", "--approve-for-me"]
+    },
+    "claude": {
+      "run": ["claude", "--permission-mode", "auto"]
+    },
+    "antigravity": {
+      "run": ["agy", "--mode", "auto"]
+    }
+  }
+}
