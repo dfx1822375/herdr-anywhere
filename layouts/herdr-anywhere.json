@@ -8,8 +8,8 @@
   ],
   "background": "canvas",
   "terminal_padding": [
-    14,
-    12
+    12,
+    16
   ],
   "divider": {
     "width": 1,
@@ -21,7 +21,7 @@
       "id": "sidebar",
       "type": "column",
       "size": {
-        "px": 300
+        "px": 280
       },
       "min": 44,
       "max": 480,
@@ -32,7 +32,7 @@
           "id": "brand",
           "type": "block",
           "size": {
-            "px": 46
+            "px": 44
           },
           "window_drag": true,
           "content": {
@@ -52,7 +52,7 @@
               "id": "spaces",
               "type": "block",
               "size": {
-                "weight": 1
+                "weight": 1.1
               },
               "min": 110,
               "content": {
@@ -96,7 +96,7 @@
           "id": "tabs",
           "type": "block",
           "size": {
-            "px": 42
+            "px": 44
           },
           "window_drag": true,
           "content": {
@@ -106,7 +106,10 @@
         {
           "id": "work-body",
           "type": "row",
-          "padding": 8,
+          "padding": [
+            8,
+            10
+          ],
           "gap": 8,
           "divider": {
             "width": 1,
@@ -121,22 +124,22 @@
                 "tab": "active",
                 "pane": {
                   "gap": 8,
-                  "radius": 10,
+                  "radius": 8,
                   "background": "background",
-                  "lone": true,
+                  "lone": false,
                   "border": {
                     "width": 1,
                     "color": "border"
                   },
                   "focus": {
                     "width": 1,
-                    "color": "accent"
+                    "color": "input"
                   },
                   "header": {
                     "content": {
                       "mod": "cli-pane"
                     },
-                    "height": 32,
+                    "height": 35,
                     "position": "top",
                     "reveal": "always"
                   }
@@ -210,7 +213,7 @@
               "id": "alert-history",
               "type": "block",
               "size": {
-                "px": 100
+                "px": 112
               },
               "content": {
                 "mod": "cli-alert-history"
@@ -221,5 +224,14 @@
       ]
     }
   ],
-  "name": "Herdr Anywhere"
+  "name": "Herdr Anywhere",
+  "theme": {
+    "light": "paper",
+    "dark": "herdr-workbench"
+  },
+  "ui_font": "Segoe UI Variable Text",
+  "font": "Geist Mono",
+  "font_size": 14,
+  "font_weight": 400,
+  "terminal_line_height": 1.14
 }

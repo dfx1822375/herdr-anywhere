@@ -1,4 +1,4 @@
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { Button, Input, InputState, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, exec, layout, machines, notify, openOverlay, pickFolder, props, run, setShared, shared, spaces, theme } from "herdr";
 import { initial } from "./catalog.js";
@@ -80,9 +80,12 @@ function projectsWithSpaces(state, live) {
     const space = index < 0 ? null : unmatched.splice(index, 1)[0];
     return { ...project, space };
   });
-  return projects.concat(unmatched.map(space => ({
-    id: space.id, name: space.name, folder: space.folder, machine: space.machine ?? "", group: null, tool: null, space
-  })));
+  const hidden = new Set(state.hiddenDirectories ?? []);
+  return projects.concat(unmatched
+    .filter(space => !hidden.has(directoryKey(space.machine, space.folder)))
+    .map(space => ({
+      id: space.id, name: space.name, folder: space.folder, machine: space.machine ?? "", group: null, tool: null, space
+    })));
 }
 
 function setProject(project, patch, before, clearGroup = false) {
@@ -94,10 +97,31 @@ function setProject(project, patch, before, clearGroup = false) {
   store({ projects: updated, ...(clearGroup ? { collapsed: state.collapsed.filter(id => id !== entry.group) } : {}) });
 }
 
+function removeProject(project) {
+  const state = model();
+  const key = directoryKey(project.machine, project.folder);
+  store({
+    projects: state.projects.filter(item => item.id !== project.id),
+    pinned: state.pinned.filter(id => id !== project.id),
+    hiddenDirectories: [...new Set([...(state.hiddenDirectories ?? []), key])],
+  });
+}
+
+function removeGroup(group) {
+  const state = model();
+  const parent = group.parent ?? null;
+  store({
+    groups: state.groups.filter(item => item.id !== group.id)
+      .map(item => item.parent === group.id ? { ...item, parent } : item),
+    projects: state.projects.map(item => item.group === group.id ? { ...item, group: parent } : item),
+    collapsed: state.collapsed.filter(id => id !== group.id),
+  });
+}
+
 function popup(mode, data = {}, dialog = false) {
   openOverlay({
     mod, kind: dialog ? "dialog" : "popup", width: dialog ? 440 : 254,
-    height: dialog ? 344 : mode === "project-menu" ? 314 : 350, props: { mode, ...data }
+    height: dialog ? 344 : mode === "project-menu" ? 360 : mode === "icon-menu" ? 392 : 350, props: { mode, ...data }
   });
 }
 
@@ -134,6 +158,65 @@ const actionIcon = (id, name, label, color, action, active = false) => {
     .when(active, el => el.bg(t.selected).border_color(t.accent))
     .tooltip(label);
 };
+
+const AVATAR_COLORS = ["#2c6762", "#835234", "#3f6099", "#69508b", "#426c4c", "#85455f"];
+const LEADING_EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)/u;
+const PROJECT_ICONS = new Map([
+  ["code", ["代码", "icons/command-code.svg", "#41608e"]],
+  ["python", ["Python", "icons/python.svg", "#316485"]],
+  ["java", ["Java", "icons/java.svg", "#87503a"]],
+  ["git", ["Git 仓库", "icons/git.svg", "#8b493a"]],
+  ["codex", ["Codex", "icons/codex.svg", "#3e4a78", true]],
+  ["claude", ["Claude", "icons/claude.svg", "#84533e", true]],
+  ["antigravity", ["Antigravity", "icons/antigravity.svg", "#374869", true]],
+  ["terminal", ["终端", "mods/workspace-chrome/terminal.svg", "#396759"]],
+  ["folder", ["目录", "mods/workspace-chrome/folder.svg", "#686040"]],
+  ["server", ["服务器", "mods/workspace-chrome/server.svg", "#4d5e7b"]],
+  ["layers", ["分组", "mods/workspace-chrome/layers.svg", "#69508b"]],
+]);
+
+function defaultProjectIcon(project) {
+  const words = (project.name + " " + (project.folder ?? "")).toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const agent = ["codex", "claude", "antigravity"].find(name => words.includes(name));
+  if (agent || words.includes("agy")) return agent ?? "antigravity";
+  if (words.includes("python") && !words.includes("java")) return "python";
+  if (words.includes("java") && !words.includes("python") && !words.includes("py")) return "java";
+  return project.space?.branch ? "git" : null;
+}
+
+function avatarColor(name) {
+  let hash = 0;
+  for (const char of name) hash = (Math.imul(31, hash) + char.codePointAt(0)) >>> 0;
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+}
+
+function avatarTile(name, choice, size = 22, color) {
+  const preset = PROJECT_ICONS.get(choice);
+  const emoji = LEADING_EMOJI.exec(name)?.[0];
+  const fill = color ?? preset?.[2] ?? avatarColor(name);
+  const face = preset?.[3]
+    ? image(preset[1]).w(15).h(15)
+    : preset
+      ? svg(preset[1]).size(14).text_color("#ffffff")
+      : div().text_size(emoji ? 14 : 11).text_color("#ffffff").font_semibold()
+          .child(emoji ?? ([...name][0]?.toUpperCase() || "?"));
+  return h_flex().size(size).rounded(5).flex_none().items_center().justify_center().bg(fill).child(face);
+}
+
+function projectTile(project) {
+  const custom = PROJECT_ICONS.has(project.icon) ? project.icon : null;
+  const choice = custom ?? (LEADING_EMOJI.test(project.name) ? null : defaultProjectIcon(project));
+  return avatarTile(project.name, choice, 22, custom ? undefined : avatarColor(project.name));
+}
+
+function displayName(name) {
+  const emoji = LEADING_EMOJI.exec(name)?.[0];
+  return emoji ? name.slice(emoji.length).trimStart() || name : name;
+}
+
+function treeGuide(t) {
+  return div().absolute().left(-7).top(0).bottom(0).w(1).bg(t.border);
+}
 
 function statusGlyph(status, t) {
   if (!status) return null;
@@ -224,15 +307,17 @@ export default class ProjectSidebar extends View {
       });
     } else {
       const folder = this.folder.value().trim();
+      const key = directoryKey(this.machine, folder);
       const absolute = this.machine ? folder.startsWith("/") : /^(?:[a-z]:[\\/]|\\\\)/i.test(folder);
       if (!absolute) error = this.machine ? "请输入 Linux 绝对路径" : "请输入 Windows 绝对路径";
       else if (projectsWithSpaces(state, spaces()).some(project =>
-        directoryKey(project.machine, project.folder) === directoryKey(this.machine, folder))) error = "这个目录已在项目列表中";
+        directoryKey(project.machine, project.folder) === key)) error = "这个目录已在项目列表中";
       else {
         const group = p.group ?? null;
         store({
           projects: [...state.projects, { id: `project-${Date.now()}`, name, folder, machine: this.machine, group, tool: null }],
-          collapsed: state.collapsed.filter(id => id !== group)
+          collapsed: state.collapsed.filter(id => id !== group),
+          hiddenDirectories: (state.hiddenDirectories ?? []).filter(item => item !== key),
         });
       }
     }
@@ -293,10 +378,12 @@ export default class ProjectSidebar extends View {
           store({ pinned: toggle(model().pinned, project.id) });
         }],
         ["移动到分组…", () => popup("move-menu", { id: p.id })],
+        ["更换图标…", () => popup("icon-menu", { id: p.id, target: "project" })],
         ...(project.folder ? [["复制项目路径", cx => cx.write_to_clipboard(project.folder)]] : []),
         ...(project.space ? [["工作区设置…", () => openOverlay({
           mod: "menu", kind: "popup", width: 215, height: 275, props: { tab: "space", target: { id: project.space.id } }
-        })]] : [])
+        })]] : []),
+        ["从项目树移除", () => removeProject(project)]
       ];
     } else if (p.mode === "move-menu" && project) {
       const list = (parent, depth) => state.groups.filter(item => item.parent === parent)
@@ -307,8 +394,28 @@ export default class ProjectSidebar extends View {
       items = [
         ["添加项目…", () => popup("project-form", { title: "添加项目", group: group.id }, true)],
         ["新建子分组…", () => popup("group-form", { title: "新建子分组", parent: group.id }, true)],
-        ["重命名分组…", () => popup("group-form", { title: "重命名分组", id: group.id, name: group.name }, true)]
+        ["重命名分组…", () => popup("group-form", { title: "重命名分组", id: group.id, name: group.name }, true)],
+        ["更换图标…", () => popup("icon-menu", { id: p.id, target: "group" })],
+        ["移除分组（保留项目）", () => removeGroup(group)]
       ];
+    } else if (p.mode === "icon-menu") {
+      const target = p.target === "group" ? group : project;
+      if (target) {
+        const currentIcon = PROJECT_ICONS.has(target.icon) ? target.icon : null;
+        const useIcon = choice => {
+          if (p.target === "group") {
+            store({ groups: model().groups.map(item => item.id === target.id ? { ...item, icon: choice } : item) });
+          } else if (choice || model().projects.some(item => item.id === target.id)) {
+            setProject(target, { icon: choice });
+          }
+        };
+        items = [
+          ["自动", () => useIcon(null), null],
+          ...Array.from(PROJECT_ICONS, ([id, [label]]) => [label, () => useIcon(id), id]),
+        ].map(([label, action, id]) => [
+          currentIcon === id ? label + " ✓" : label, action, id,
+        ]);
+      }
     } else if (p.mode === "filter-menu") {
       items = [["全部项目", "all"], ["有会话", "open"], ["已置顶", "pinned"]]
         .map(([label, value]) => [value === activeFilter ? `${label} ✓` : label, () => setShared("cli-projects.filter", value)]);
@@ -318,7 +425,7 @@ export default class ProjectSidebar extends View {
       closeOverlay(p.overlay);
       items[index][1](cx);
     };
-    return v_flex().id("project-menu").track_focus(this.menuFocus).max_h(325).p(5).gap(2).overflow_y_scrollbar()
+    return v_flex().id("project-menu").track_focus(this.menuFocus).max_h(p.mode === "icon-menu" ? 386 : 348).p(5).gap(2).overflow_y_scrollbar()
       .bg(t.popover).text_color(t.foreground).text_size(13)
       .on_key_down((e, cx) => {
         if (e.key === "escape") closeOverlay(p.overlay);
@@ -329,7 +436,9 @@ export default class ProjectSidebar extends View {
         cx.stop_propagation();
         cx.notify();
       })
-      .children(items.map(([label], index) => button(`item-${index}`, label, div().w_full().min_w(0).truncate().child(label), (_e, cx) => choose(index, cx))
+      .children(items.map(([label, , choice], index) => button(`item-${index}`, label, h_flex().w_full().min_w(0).gap(7).items_center()
+        .when(typeof choice === "string", el => el.child(avatarTile("", choice, 18)))
+        .child(div().min_w(0).truncate().child(label)), (_e, cx) => choose(index, cx))
         .w_full().h(29).px(8).justify_start().when(index === this.menuIndex, el => el.bg(t.selected))));
   }
 
@@ -356,30 +465,38 @@ export default class ProjectSidebar extends View {
     const id = `${pinned ? "pin" : "project"}-${project.id}`;
     const active = this.selected ? this.selected === project.id : Boolean(space?.active);
     const statusText = { blocked: "等待输入", working: "运行中", done: "已完成", idle: "空闲" }[space?.status];
-    const title = [project.name, project.folder, statusText ?? (space ? `${space.tabs.length} 个标签页` : "未启动")].filter(Boolean).join("\n");
+    const title = [project.name, project.folder, statusText, space ? `${space.tabs.length} 个标签页` : "未启动"].filter(Boolean).join("\n");
     const stateIcon = statusGlyph(space?.status, t);
+    const detail = active && !narrow ? [
+      project.machine === "wsl" ? "WSL" : project.machine || "Windows",
+      space?.branch,
+      space ? String(space.tabs.length) + " 个标签页" : "未启动",
+    ].filter(Boolean).join(" · ") : "";
 
     const browse = button(id, title,
       narrow
         ? h_flex().w_full().items_center().justify_center().relative()
-            .child(icon("folder", space ? t.accent : t.dim))
+            .child(projectTile(project))
             .when(Boolean(space?.status && space.status !== "idle"), row => row.child(
               div().size(6).rounded(3).absolute().top(-2).right(1).bg(t[space.status] ?? t.accent)))
         : h_flex().w_full().min_w(0).items_center().gap(7)
-            .child(icon("folder", space ? t.accent : t.dim))
-            .child(div().flex_1().min_w(0).truncate().when(active, el => el.font_medium())
-              .text_color(space || active ? t.foreground : t.muted).child(project.name))
+            .child(projectTile(project))
+            .child(v_flex().flex_1().min_w(0).gap(1)
+              .child(div().min_w(0).truncate().when(active, el => el.font_semibold())
+                .text_color(space || active ? t.foreground : t.muted).child(displayName(project.name)))
+              .when(Boolean(detail), el => el.child(div().min_w(0).truncate()
+                .text_size(11).text_color(t.dim).child(detail))))
             .when(Boolean(stateIcon), row => row.child(stateIcon))
-            .when(Boolean(space?.tabs.length), row => row.child(
-              div().flex_none().text_size(11).text_color(t.muted).child(String(space.tabs.length)))),
+            .when(!detail && (space?.tabs.length ?? 0) > 1, row => row.child(
+              div().flex_none().text_size(11).text_color(t.dim).child(String(space.tabs.length)))),
       (e, cx) => {
         if (e.click_count === 2) { this.selected = null; launch(project); }
         else this.select(project);
         cx.notify();
       })
-      .h(29)
+      .h(detail ? 40 : 30)
       .when(narrow, el => el.w(32).px(0).justify_center())
-      .when(!narrow, el => el.flex_1().min_w(0).px(7).justify_start())
+      .when(!narrow, el => el.flex_1().min_w(0).px(9).justify_start())
       .selected(active)
       .tooltip(title)
       .on_mouse_down("right", () => popup("project-menu", { id: project.id }))
@@ -390,7 +507,7 @@ export default class ProjectSidebar extends View {
         cx.stop_propagation();
       });
 
-    return h_flex().id(`row-${id}`).h(31).flex_none().items_center().min_w(0).gap(2).rounded(6)
+    return h_flex().id(`row-${id}`).h(detail ? 42 : 32).flex_none().items_center().min_w(0).gap(1).rounded(6).relative()
       .when(narrow, el => el.justify_center())
       .when(!narrow, el => el.ml(Math.min(4, depth) * 13))
       .when(active, el => el.bg(t.selected))
@@ -403,7 +520,10 @@ export default class ProjectSidebar extends View {
           const before = after ? siblings[siblings.findIndex(item => item.id === project.id) + 1]?.id : project.id;
           this.finishDrag(project.group, project.id, before, cx);
         }))
+      .when(!narrow && depth > 0, el => el.child(treeGuide(t)))
       .child(browse)
+      .when(active && !narrow, el => el.child(
+        div().absolute().left(0).top(8).bottom(8).w(2).rounded(1).bg(t.accent)))
       .when(!narrow, el => el
         .child(actionIcon(`pin-${id}`, pinned ? "pin-off" : "pin", pinned ? "取消置顶" : "切换置顶", pinned ? t.accent : t.muted, (_e, cx) => {
           const state = model();
@@ -411,21 +531,29 @@ export default class ProjectSidebar extends View {
           store({ pinned: toggle(model().pinned, project.id) });
           cx.notify();
         }))
-        .child(actionIcon(`run-${id}`, "terminal", project.tool ? "启动 Codex" : "新建终端", t.accent, (_e, cx) => {
+        .child(actionIcon(`run-${id}`, "terminal", project.tool ? "启动 Codex" : "新建终端", active ? t.foreground : t.muted, (_e, cx) => {
           this.selected = null;
           launch(project);
           cx.notify();
         })));
   }
 
-  groupRow(id, label, depth, folded, active, t) {
+  groupRow(group, depth, folded, count, active, t, fill) {
+    const { id, name: label } = group;
     return button(`group-${id}`, `${folded ? "展开" : "收起"} ${label}`,
       h_flex().w_full().gap(7).items_center().min_w(0)
         .child(icon(folded ? "chevron-right" : "chevron-down", t.muted))
-        .child(icon(id === PINNED ? "pin" : "folder", active ? t.accent : t.muted))
-        .child(div().flex_1().min_w(0).truncate().child(label)),
+        .child(id === PINNED
+          ? h_flex().size(22).rounded(5).flex_none().items_center().justify_center()
+              .bg(t.working + "20").child(icon("pin", t.working))
+          : avatarTile(label, group.icon, 22, PROJECT_ICONS.has(group.icon) ? undefined : fill))
+        .child(div().flex_1().min_w(0).truncate().child(displayName(label)))
+        .when(count > 0, el => el.child(div().px(5).py(1).rounded(4).flex_none()
+          .bg(t.raised).text_size(10).text_color(t.muted).child(String(count)))),
       () => store({ collapsed: toggle(model().collapsed, id) }))
-      .ml(Math.min(4, depth) * 13).h(29).flex_none().px(7).justify_start().text_color(t.foreground)
+      .ml(Math.min(4, depth) * 13).h(30).flex_none().px(7).justify_start().relative()
+      .when(depth > 0, el => el.child(treeGuide(t)))
+      .text_size(12).when(active, el => el.font_medium()).text_color(active ? t.foreground : t.muted)
       .when(id !== PINNED, el => el
         .on_mouse_up("left", (e, cx) => {
           if (this.drag && Math.abs(e.position.y - this.drag.y) >= 5) this.finishDrag(id, null, null, cx);
@@ -452,18 +580,24 @@ export default class ProjectSidebar extends View {
     const projects = filter === "open" ? all.filter(item => item.space) : all;
     const pinned = state.pinned.map(id => projects.find(item => item.id === id)).filter(Boolean);
     const rows = [];
-    const matchingGroups = new Set();
+    const parents = new Map(state.groups.map(group => [group.id, group.parent]));
+    const groupColors = new Map(state.groups.map((group, index) => [group.id, AVATAR_COLORS[index % AVATAR_COLORS.length]]));
+    const groupCounts = new Map();
+    const activeGroups = new Set();
     for (const project of projects) {
-      for (let id = project.group; id && !matchingGroups.has(id); id = state.groups.find(group => group.id === id)?.parent) {
-        matchingGroups.add(id);
+      const ancestors = new Set();
+      for (let id = project.group; id && !ancestors.has(id); id = parents.get(id)) {
+        ancestors.add(id);
+        groupCounts.set(id, (groupCounts.get(id) ?? 0) + 1);
+        if (project.space?.active) activeGroups.add(id);
       }
     }
     const section = (parent, depth) => {
       for (const group of state.groups.filter(item => item.parent === parent)) {
-        if (filter === "open" && !matchingGroups.has(group.id)) continue;
+        const count = groupCounts.get(group.id) ?? 0;
+        if (filter === "open" && count === 0) continue;
         const folded = state.collapsed.includes(group.id);
-        rows.push(this.groupRow(group.id, group.name, depth, folded,
-          projects.some(item => item.group === group.id && item.space?.active), t));
+        rows.push(this.groupRow(group, depth, folded, count, activeGroups.has(group.id), t, groupColors.get(group.id)));
         if (!folded) section(group.id, depth + 1);
       }
       for (const project of projects.filter(item => item.group === parent)) {
@@ -476,23 +610,23 @@ export default class ProjectSidebar extends View {
     } else {
       if (pinned.length || filter === "pinned") {
         const folded = state.collapsed.includes(PINNED);
-        rows.push(this.groupRow(PINNED, "置顶项目", 0, folded, false, t));
+        rows.push(this.groupRow({ id: PINNED, name: "置顶项目" }, 0, folded, pinned.length, pinned.some(item => item.space?.active), t));
         if (!folded) rows.push(...pinned.map(item => this.projectRow(item, 0, true, false, t)));
       }
       if (filter !== "pinned") section(null, 0);
     }
     const anyLoading = machines().some(machine => machine.layout === "loading");
-    const header = h_flex().h(41).flex_none().items_center().gap(3)
+    const header = h_flex().h(42).flex_none().items_center().gap(3)
       .when(narrow, el => el.w_full().justify_center())
       .when(!narrow, el => el.px(5)
-        .child(div().pl(5).flex_1().min_w(0).truncate().font_semibold()
+        .child(div().pl(4).flex_1().min_w(0).truncate().text_size(14).font_semibold()
           .child(filter === "open" ? "有会话的项目" : filter === "pinned" ? "已置顶" : "项目"))
         .child(actionIcon("filter-project", "search", "筛选项目", t.muted, () => popup("filter-menu"), filter !== "all"))
         .child(actionIcon("new-group", "folder-plus", "新建分组", t.muted, () => popup("group-form", { title: "新建分组" }, true))))
       .child(actionIcon("new-project", "plus", "添加项目", t.foreground, () => popup("project-form", { title: "添加项目" }, true)));
-    return v_flex().size_full().min_h(0).bg(t.chrome).px(narrow ? 0 : 8).text_size(13).text_color(t.foreground)
+    return v_flex().size_full().min_h(0).bg(t.chrome).px(narrow ? 0 : 10).text_size(13).text_color(t.foreground)
       .child(header)
-      .child(v_flex().id("cli-project-scroll").flex_1().min_h(0).gap(2).pb(9).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
+      .child(v_flex().id("cli-project-scroll").flex_1().min_h(0).gap(2).pb(10).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
         .on_window_mouse_up("left", (_e, cx) => { if (this.drag) cx.timer.after(0, () => { this.drag = null; }); })
         .children(rows)
         .when(!narrow && (rows.length === 0 || (filter === "pinned" && pinned.length === 0)),

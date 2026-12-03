@@ -11,9 +11,11 @@ Write-Host "==> Installing Herdr Anywhere into $TargetDir" -ForegroundColor Cyan
 
 $LayoutsDst = Join-Path $TargetDir "layouts"
 $ModsDst = Join-Path $TargetDir "mods"
-New-Item -ItemType Directory -Force -Path $LayoutsDst, $ModsDst | Out-Null
+$ThemesDst = Join-Path $TargetDir "themes"
+New-Item -ItemType Directory -Force -Path $LayoutsDst, $ModsDst, $ThemesDst | Out-Null
 
-# 1. Install layout
+# 1. Install layout and its dark theme
+Copy-Item -Force (Join-Path $RepoRoot "themes\herdr-workbench.json") (Join-Path $ThemesDst "herdr-workbench.json")
 Copy-Item -Force (Join-Path $RepoRoot "layouts\herdr-anywhere.json") (Join-Path $LayoutsDst "herdr-anywhere.json")
 Write-Host "  [+] layouts\herdr-anywhere.json"
 
@@ -68,7 +70,13 @@ if (-not $SkipCompileAlertExe) {
 $HerdrExe = Join-Path $env:LOCALAPPDATA "Programs\herdr-app\herdr-app.exe"
 if (Test-Path $HerdrExe) {
   Write-Host "==> Running herdr-app check..." -ForegroundColor Cyan
-  & $HerdrExe check
+  foreach ($m in $Mods) {
+    $modPath = Join-Path $ModsDst $m
+    $check = Start-Process -FilePath $HerdrExe -ArgumentList "check", ('"{0}"' -f $modPath) -NoNewWindow -Wait -PassThru
+    if ($check.ExitCode -ne 0) {
+      throw "Herdr mod validation failed: $m"
+    }
+  }
 }
 
 Write-Host ""

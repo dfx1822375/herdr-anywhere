@@ -28,12 +28,12 @@ A desktop-to-mobile AI coding command center for Herdr (Windows + WSL), pairing 
   - `done`: solid `done`-colored dot; triggers completion toast and records in alert history.
   - `idle`: hollow ring dot.
 - **Desktop clicks, menus & dialogs:**
-  - Clicking a project switches to its open space; double-clicking or clicking the launch icon starts a new session (or opens a new tab in an existing space). Right-clicking a project opens grouping, rename, terminal launch, and T3 project-entry sync actions.
-  - Clicking `会话用量` in `cli-pane` opens a compact popup (`cli-usage`) strictly locked to that pane's terminal and resolved native session UUID, auto-refreshing every 12s with request count, uncached input, cache read/write, output, context usage, and estimated cost.
+  - Clicking a project switches to its open space; double-clicking or clicking the launch icon starts a new session (or opens a new tab in an existing space). Right-click a project or group to choose an icon or remove the entry from the tree. Removing a group moves its projects and subgroups up one level. The project directories and open sessions stay available.
+  - Clicking `会话用量` from the tab bar’s `⋯` menu in a single-pane tab or from a split pane’s header opens a compact popup (`cli-usage`) strictly locked to that pane's terminal and resolved native session UUID, auto-refreshing every 12s with request count, uncached input, cache read/write, output, context usage, and estimated cost.
   - Clicking `消息记录` opens the recent 100 alerts popup; clicking an entry focuses the source terminal.
   - Folding the sidebar below 160px collapses `cli-projects` into a compact icon/initial rail aligned with built-in sidebar mods.
 - **Mobile T3 continuation (`cli-t3-sync` + optional `herdr-t3-bridge`):**
-  - Clicking `接入 T3` in `cli-pane` or `T3 同步` in the status bar binds selected WSL terminals to native T3 Code chat threads (zero LLM relay, zero extra token cost).
+  - Clicking `接入 T3` from the tab bar’s `⋯` menu or a split pane’s header, or `T3 同步` in the status bar, binds selected WSL terminals to native T3 Code chat threads (zero LLM relay, zero extra token cost).
   - Finished PC conversation turns automatically mirror into T3 mobile as native user & assistant bubbles within ~2s (and never echo back into the PC terminal).
   - If the original PC terminal exits or closes, sending a message from T3 mobile automatically resumes the session in Herdr Core using its native session UUID and desktop Herdr adopts it.
   - In T3 mobile chat, `/resume` opens a native T3 interactive picker card to switch across all live and disk-history sessions in the project directory; `/status` displays binding state, Codex + Antigravity 5h/weekly quotas with reset countdowns, and session token usage; `/sync` pulls history on demand; `/new codex|claude|agy` spawns a fresh agent session.
@@ -41,7 +41,7 @@ A desktop-to-mobile AI coding command center for Herdr (Windows + WSL), pairing 
 
 ## Built from
 
-- **Layout:** `layouts/herdr-anywhere.json` (`root` row → `sidebar` column + `work` column).
+- **Layout and theme:** `layouts/herdr-anywhere.json` and `themes/herdr-workbench.json`.
 - **Shipped Herdr mods used:** `workspace-chrome`, `agents`, `files`, `changes`, `workspace-status`.
 - **Custom mods included:**
   - `mods/cli-projects/` (`main.js`, `catalog.js`, `mod.json`, `DESIGN.md`): project tree & space/tab launcher.
@@ -71,6 +71,6 @@ A desktop-to-mobile AI coding command center for Herdr (Windows + WSL), pairing 
 ## Done when
 
 - `herdr-app check` passes with zero `.error` files for all 6 mods (`cli-projects`, `cli-tabs`, `cli-pane`, `cli-usage`, `cli-alert-history`, `cli-t3-sync`).
-- `layout.switch { "name": "herdr-anywhere" }` renders the 300px left project tree + agents sidebar, 42px tab bar, 32px pane headers with `会话用量` & `接入 T3`, and 28px bottom status bar with `T3 同步` & `消息记录`.
+- `layout.switch { "name": "herdr-anywhere" }` shows the project tree and Agents list on the left, a single title row for a single terminal, individual headers for split panes, and the bottom status bar.
 - Adding a project via `+` in the left sidebar and clicking it opens a working space/tab; clicking `会话用量` on an active Codex/Claude/Antigravity pane displays token usage without freezing.
 - Optional: after running `herdr-t3-bridge/install.sh` on WSL, `herdr-t3-sync status` reports Herdr Core and T3 Server healthy, `/resume` opens an interactive session picker card on T3 mobile, `/status` shows Codex + Antigravity 5h/weekly quotas, and `python3 -m unittest discover -s tests -v` passes all 21 tests.

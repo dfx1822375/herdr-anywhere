@@ -27,6 +27,8 @@ function label(tab, lead) {
 export default class CliTabs extends View {
   init(_props, cx) {
     this.pressed = null;
+    this.width = 0;
+    this.tabWidths = new Map();
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
@@ -118,6 +120,13 @@ export default class CliTabs extends View {
     const shown = space?.tabs ?? [];
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
+    if (space?.id !== this.measuredSpace) {
+      this.tabWidths.clear();
+      this.measuredSpace = space?.id;
+    }
+    const zoom = Number(settings()?.zoom) || 1;
+    const tabStripWidth = shown.reduce((sum, tab) => sum + (this.tabWidths.get(tab.id) ?? 150), 0)
+      + Math.max(0, shown.length - 1) * 4;
     if (selected !== this.selected || active !== this.selectedIndex) {
       this.selected = selected;
       this.selectedIndex = active;
@@ -136,18 +145,30 @@ export default class CliTabs extends View {
       .on_click(action)
       .child(child);
 
+    const compact = this.width > 0 && this.width < 560;
+    const root = layout();
+    const frame = find(root, "main")?.content?.pane;
     const allPanes = panes();
+    const soloPane = frame?.header?.content?.mod === "cli-pane" && !frame.lone && shown[active]?.panes === 1
+      ? allPanes.find(pane => pane.tab === selected && pane.terminal)
+      : null;
     const item = (c, i) => {
       const lead = allPanes.find(p => p.tab === c.id && p.program?.agent) ?? allPanes.find(p => p.tab === c.id);
       const program = lead?.program;
       const name = label(c, lead);
       const display = c.zoomed ? `${name} · 最大化` : name;
-      return h_flex().id(`tab-${c.id}`).h(29).px(9).gap(6).rounded(6).items_center().flex_none().text_size(12.8).cursor_pointer()
-        .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
-        .border_1().border_color(c.active ? t.input : "#00000000")
-        .bg(c.active ? t.background : t.chrome)
+      return h_flex().id(`tab-${c.id}`).h(32).px(10).gap(7).rounded(6).relative().items_center().flex_none().text_size(13).cursor_pointer()
+        .on_size_change((size, cx) => {
+          const width = Math.ceil(size.width / zoom);
+          if (width > 0 && this.tabWidths.get(c.id) !== width) {
+            this.tabWidths.set(c.id, width);
+            if (active >= 0 && i <= active) this.scroll.scroll_to_item(active);
+            cx.notify();
+          }
+        })
+        .bg(c.active ? t.selected : t.chrome)
         .text_color(c.active ? t.foreground : t.muted)
-        .hover(s => s.bg(c.active ? t.background : t.hover).text_color(t.foreground))
+        .hover(s => s.bg(c.active ? t.selected : t.hover).text_color(t.foreground))
         .tooltip(display)
         .on_mouse_down("left", (e, cx) => {
           cx.stop_propagation();
@@ -167,19 +188,20 @@ export default class CliTabs extends View {
           cx.stop_propagation();
           openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } });
         })
-        .when(c.active, el => el.child(div().w(2).h(12).rounded(1).flex_none().bg(t.accent)))
+        .when(c.active, el => el.child(
+          div().absolute().left(9).right(9).bottom(0).h(2).rounded(1).bg(t.accent)))
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(c.active ? t.foreground : t.muted) : image(program.icon).size(14)))
-        .child(div().max_w(176).truncate().when(c.active, el => el.font_medium()).child(display))
+        .child(div().max_w(compact ? 132 : 190).truncate().when(c.active, el => el.font_semibold()).child(display))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).flex_none().bg(t[c.status])))
-        .when(c.active, el => el.child(div().id(`close-${c.id}`).size(18).rounded(4).flex_none().flex().items_center().justify_center()
+        .when(c.active, el => el.child(div().id(`close-${c.id}`).size(20).rounded(4).flex_none().flex().items_center().justify_center()
           .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("关闭标签页")
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); })
           .child(svg("mods/pane/close.svg").size(11))));
     };
 
-    const root = layout(), sidebar = find(root, "sidebar"), w = window();
+    const sidebar = find(root, "sidebar"), w = window();
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
       ? Math.max(10, (root.traffic_lights[0] + 64) / (settings()?.zoom || 1) - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
@@ -190,9 +212,10 @@ export default class CliTabs extends View {
     const panelButton = (id, text, tip, glyph) => {
       const on = Boolean(panel && !panel.hidden && body?.active === id);
       return Button.new(`panel-${id}`)
-        .h(27).px(9).rounded(6).flex_none().cursor_pointer()
-        .border_1().border_color(on ? t.accent : "#00000000")
-        .bg(on ? t.selected : t.chrome)
+        .h(27).px(compact ? 0 : 9).rounded(6).flex_none().cursor_pointer()
+        .when(compact, el => el.w(27).justify_center())
+        .border_1().border_color("#00000000")
+        .bg(on ? t.selected : "#00000000")
         .text_color(on ? t.foreground : t.muted)
         .hover(s => s.bg(on ? t.selected : t.hover).text_color(t.foreground))
         .focus(s => s.border_color(t.accent))
@@ -206,21 +229,36 @@ export default class CliTabs extends View {
         })
         .child(h_flex().gap(5).items_center().text_size(12).when(on, row => row.font_medium())
           .child(svg(glyph).size(14))
-          .child(text));
+          .when(!compact, row => row.child(text)));
     };
 
     const hasPanels = enabled.includes("files") || enabled.includes("changes");
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(4).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
+      .on_size_change((size, cx) => {
+        const width = Math.round(size.width / zoom);
+        if (width !== this.width) {
+          this.width = width;
+          cx.notify();
+        }
+      })
       .on_scroll_wheel(e => this.wheel(e))
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(4).overflow_x_scrollbar().track_scroll(this.scroll)
+      .child(h_flex().id("tab-scroll").w(tabStripWidth).flex_initial().min_w(0).h_full().items_center().gap(4)
+        .overflow_x_scrollbar().mode("hover").track_scroll(this.scroll)
         .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
         .children(shown.map(item)))
-      .child(iconButton("tab-new", "新建标签页或启动代理", div().text_size(16).child("+"),
+      .child(iconButton("tab-new", "新建标签页或启动代理", svg("mods/workspace-chrome/plus.svg").size(16),
         () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
-      .when(hasPanels, el => el.child(div().w(1).h(16).mx(2).flex_none().bg(t.border)))
-      .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "切换文件浏览面板", "mods/files/file.svg")))
-      .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "切换 Git 变更面板", "mods/changes/changes.svg")))
+      .child(div().flex_1().min_w(32).h_full())
+      .when(Boolean(soloPane), el => el.child(iconButton("solo-pane-tools", "会话工具 · 用量、T3 和拆分",
+        h_flex().gap(3).items_center().children([0, 1, 2].map(() => div().size(3).rounded_full().bg(t.muted))),
+        () => openOverlay({
+          mod: "cli-pane", kind: "popup", width: 270, height: 118,
+          props: { mode: "tools", pane: soloPane.pane },
+        }))))
+      .when(hasPanels, el => el.child(h_flex().flex_none().items_center().gap(2).p(2).rounded(7).bg(t.surface)
+        .when(enabled.includes("files"), row => row.child(panelButton("files", "文件", "切换文件浏览面板", "mods/files/file.svg")))
+        .when(enabled.includes("changes"), row => row.child(panelButton("changes", "变更", "切换 Git 变更面板", "mods/changes/changes.svg")))))
       .when(Boolean(w?.buttons), el => el
         .child(div().w(1).h(16).mx(2).flex_none().bg(t.border))
         .child(iconButton("minimize", "最小化窗口", w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(15) : "−", () => run("window.minimize")))

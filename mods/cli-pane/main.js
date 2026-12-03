@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
-import { Button, h_flex } from "gpui-base";
-import { exec, home, layout, notify, openOverlay, panes, props, run, settings, terminals, theme } from "herdr";
+import { Button, h_flex, v_flex } from "gpui-base";
+import { closeOverlay, exec, home, layout, notify, openOverlay, panes, props, run, settings, terminals, theme } from "herdr";
 
 const T3_SYNC_WRAPPER = 'exec "$HOME/.local/bin/herdr-t3-sync" "$@"';
 
@@ -84,7 +84,6 @@ const stop = (_e, cx) => cx.stop_propagation();
 
 export default class CliPane extends View {
   init() {
-    this.hovered = false;
     this.width = 640;
     this.t3Busy = false;
   }
@@ -95,6 +94,7 @@ export default class CliPane extends View {
     if (!localAddr) return;
     const isSynced = terminal?.labels?.["herdr.t3.synced"] === "1";
     if (isSynced) {
+      this.closeTools();
       openOverlay({
         mod: "cli-t3-sync",
         kind: "popup",
@@ -156,10 +156,10 @@ export default class CliPane extends View {
       .flex_none()
       .cursor_pointer()
       .border_1()
-      .border_color(isSynced ? t.accent : t.border)
-      .bg(isSynced ? t.selected : t.surface)
-      .text_color(isSynced ? t.accent : t.foreground)
-      .hover(s => s.bg(t.hover).border_color(t.accent))
+      .border_color("#00000000")
+      .when(isSynced, el => el.bg(t.selected))
+      .text_color(isSynced ? t.accent : t.muted)
+      .hover(s => s.bg(t.hover).text_color(t.foreground))
       .focus(s => s.border_color(t.accent))
       .disabled(Boolean(this.t3Busy))
       .accessibility_label(label)
@@ -170,8 +170,13 @@ export default class CliPane extends View {
         this.toggleT3Sync(p, terminal, name, cx);
       })
       .child(h_flex().gap(4).items_center()
-        .child(div().size(6).rounded(3).flex_none().bg(isSynced ? t.accent : t.dim))
+        .when(isSynced, row => row.child(div().size(5).rounded(3).flex_none().bg(t.accent)))
         .child(div().text_size(11.5).font_medium().child(label)));
+  }
+
+  closeTools() {
+    const view = props();
+    if (view?.mode === "tools" && view.overlay) closeOverlay(view.overlay);
   }
 
   me() {
@@ -197,6 +202,7 @@ export default class CliPane extends View {
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => {
         cx.stop_propagation();
+        this.closeTools();
         run(command, args);
       })
       .child(svg(`mods/pane/${glyph}.svg`).size(13));
@@ -213,16 +219,16 @@ export default class CliPane extends View {
       .flex_none()
       .cursor_pointer()
       .border_1()
-      .border_color(t.border)
-      .bg(t.surface)
-      .text_color(t.foreground)
-      .hover(s => s.bg(t.hover).border_color(t.input))
+      .border_color("#00000000")
+      .text_color(t.muted)
+      .hover(s => s.bg(t.hover).text_color(t.foreground))
       .focus(s => s.border_color(t.accent))
       .accessibility_label("会话用量")
       .tooltip("查看此窗格的会话用量")
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => {
         cx.stop_propagation();
+        this.closeTools();
         openOverlay({
           mod: "cli-usage",
           kind: "dialog",
@@ -243,6 +249,28 @@ export default class CliPane extends View {
         .when(!compact, row => row.child(div().text_size(11.5).font_medium().child("会话用量"))));
   }
 
+  splitButtons(t, pane) {
+    return [
+      this.actionButton(t, "ph-r-" + pane, "向右拆分窗格", "split-right", "pane.split", { direction: "right", pane }),
+      this.actionButton(t, "ph-d-" + pane, "向下拆分窗格", "split-down", "pane.split", { direction: "down", pane }),
+    ];
+  }
+
+  renderTools(t, p, terminal, provider, name) {
+    return v_flex().size_full().min_w(0).p(10).gap(7).bg(t.popover)
+      .child(h_flex().min_w(0).items_center().gap(7)
+        .when(Boolean(p.program?.icon), el => el.child(icon(p.program, 14, t.muted)))
+        .child(div().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground)
+          .child(name)))
+      .when(Boolean(p.cwd), el => el.child(div().min_w(0).truncate().text_size(11).text_color(t.dim)
+        .child(folder(p.cwd))))
+      .child(h_flex().min_w(0).items_center().gap(4)
+        .when(Boolean(provider), el => el.child(this.usageButton(t, p, provider, name, false)))
+        .when(Boolean(localWslAddress(p.terminal)), el => el.child(this.t3SyncButton(t, p, terminal, name, false)))
+        .child(div().flex_1())
+        .children(this.splitButtons(t, p.pane)));
+  }
+
   render() {
     const t = theme();
     const p = this.me();
@@ -256,6 +284,7 @@ export default class CliPane extends View {
       || p.title
       || p.program?.name
       || "shell";
+    if (props()?.mode === "tools") return this.renderTools(t, p, terminal, provider, name);
     const pic = icon(p.program, 14, p.focused ? t.foreground : t.muted);
     const st = p.status;
     const pane = p.pane;
@@ -264,17 +293,17 @@ export default class CliPane extends View {
     const width = this.width || 640;
     const compact = width < 420;
     const veryCompact = width < 300;
-    const ultraCompact = width < 210;
-    const showSplit = !ultraCompact || !provider || this.hovered;
+    const showSplit = width >= 210;
+    const showProgramIcon = Boolean(pic) && width >= 170;
 
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
       .min_w(0)
-      .px(compact ? 7 : 10)
-      .gap(compact ? 5 : 7)
+      .px(compact ? 7 : 12)
+      .gap(compact ? 5 : 8)
       .items_center()
-      .bg(p.focused ? t.surface : t.background)
+      .bg(p.focused ? t.raised : t.surface)
       .when(bottom, el => el.border_t(1))
       .when(!bottom, el => el.border_b(1))
       .border_color(t.border)
@@ -287,26 +316,20 @@ export default class CliPane extends View {
           cx.notify();
         }
       })
-      .on_hover((hovered, cx) => {
-        if (this.hovered !== hovered) {
-          this.hovered = hovered;
-          cx.notify();
-        }
-      })
       .on_click(() => run("pane.focus", { pane }))
-      .child(div().size(6).rounded(3).flex_none().bg(p.focused ? t.accent : t.border))
-      .when(Boolean(pic), el => el.child(pic))
+      .when(showProgramIcon, el => el.child(pic))
       .child(h_flex().flex_1().min_w(0).gap(6).items_center()
         .child(div()
           .min_w(0)
           .max_w(veryCompact ? 96 : compact ? 140 : 220)
           .truncate()
-          .font_medium()
+          .text_size(13)
+          .when(p.focused, el => el.font_semibold())
           .text_color(p.focused ? t.foreground : t.muted)
           .tooltip(name)
           .child(name))
         .when(!veryCompact && Boolean(cwdText), row => row.child(
-          div().flex_1().min_w(0).truncate().text_color(t.dim).tooltip(p.cwd ?? cwdText).child(cwdText))))
+          div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).tooltip(p.cwd ?? cwdText).child(cwdText))))
       .when(st === "working", el => el.child(
         svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(
@@ -318,9 +341,7 @@ export default class CliPane extends View {
       .when(Boolean(localWslAddress(p.terminal)), el => el.child(this.t3SyncButton(t, p, terminal, name, compact)))
       .when(Boolean(provider), el => el.child(this.usageButton(t, p, provider, name, compact)))
       .child(h_flex().gap(2).flex_none().items_center()
-        .when(showSplit, row => row
-          .child(this.actionButton(t, `ph-r-${pane}`, "向右拆分窗格", "split-right", "pane.split", { direction: "right", pane }))
-          .child(this.actionButton(t, `ph-d-${pane}`, "向下拆分窗格", "split-down", "pane.split", { direction: "down", pane })))
+        .when(showSplit, row => row.children(this.splitButtons(t, pane)))
         .child(this.actionButton(t, `ph-z-${pane}`, p.zoomed ? "还原窗格大小" : "最大化此窗格", p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
         .child(this.actionButton(t, `ph-x-${pane}`, "关闭窗格", "close", "pane.close", { pane })));
   }
