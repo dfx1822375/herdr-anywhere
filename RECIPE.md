@@ -70,7 +70,7 @@ A desktop-to-mobile AI coding command center for Herdr (Windows + WSL), pairing 
 
 ## Done when
 
-- `herdr-app check` passes with zero `.error` files for all 6 mods (`cli-projects`, `cli-tabs`, `cli-pane`, `cli-usage`, `cli-alert-history`, `cli-t3-sync`).
+- `herdr-app check` passes with zero `.error` files for every custom mod.
 - `layout.switch { "name": "herdr-anywhere" }` shows the project tree and Agents list on the left, a single title row for a single terminal, individual headers for split panes, and the bottom status bar.
 - Adding a project via `+` in the left sidebar and clicking it opens a working space/tab; clicking `会话用量` on an active Codex/Claude/Antigravity pane displays token usage without freezing.
 - Optional: after running `herdr-t3-bridge/install.sh` on WSL, `herdr-t3-sync status` reports Herdr Core and T3 Server healthy, `/resume` opens an interactive session picker card on T3 mobile, `/status` shows Codex + Antigravity 5h/weekly quotas, and `python3 -m unittest discover -s tests -v` passes all 21 tests.

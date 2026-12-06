@@ -83,3 +83,10 @@ $toast.ExpirationTime = if ($isApproval) { [DateTimeOffset]::Now.AddSeconds(20) 
 $notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId)
 if ($isApproval -and $notifier.Setting.ToString() -ne 'Enabled') { throw 'Windows notifications are disabled' }
 $notifier.Show($toast)
+if ($isApproval) {
+    try {
+        Start-Process -FilePath $appId -ArgumentList 'do', 'cli-alert-history.refresh-approvals' -WindowStyle Hidden
+    } catch {
+        # The pending request can still be answered from the Windows toast.
+    }
+}

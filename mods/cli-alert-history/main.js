@@ -1,10 +1,23 @@
 import { View, div, svg } from "gpui-kit";
 import { Button, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, layout, openOverlay, panes, props, run, settings, shared, spaces, theme } from "herdr";
+import { checking, closeOverlay, exec, layout, nextCommand, notify, openOverlay, panes, props, run, setShared, settings, shared, spaces, theme } from "herdr";
 
 const ALERT_HISTORY_KEY = "cli-alert-history.records";
 const MAX_ALERT_RECORDS = 100;
 const INSIGHTS_TAB = { name: "Insights", mod: "insights" };
+const APPROVAL_SCRIPT = 'exec /usr/bin/python3 "$HOME/.local/bin/herdr-win-approval.py" "$@"';
+
+function approvalCommand(...args) {
+  return exec("sh", ["-lc", APPROVAL_SCRIPT, "sh", ...args], { on: "wsl", timeout: 5000 });
+}
+
+function validRequest(item) {
+  return item && /^[0-9a-f]{40}$/.test(item.token) && /^wsl\/t[0-9a-z]{1,24}$/.test(item.terminal)
+    && ["Codex", "Claude Code"].includes(item.agent)
+    && typeof item.command === "string" && /^[ -~]{1,68}$/.test(item.command)
+    && typeof item.cwd === "string" && /^\/[ -~]{0,53}$/.test(item.cwd);
+}
+
 
 function findNode(node, id) {
   if (node?.id === id) return node;
@@ -64,8 +77,113 @@ function formatLocalTimestamp(ms, nowYear) {
 }
 
 export default class CliAlertHistory extends View {
-  init() {
+  init(_props, cx) {
     this.width = null;
+    this.pending = [];
+    this.resolving = new Set();
+    const p = props() ?? {};
+    if (p.mode === "insights" || checking()) return;
+    const footer = !p.overlay && !p.mode;
+    this.refreshApprovals(cx, footer);
+    cx.timer.every(1000, timerCx => {
+      if (p.mode === "dialog" || this.pending.length) this.refreshApprovals(timerCx, footer);
+    });
+    if (footer) cx.spawn(async commandCx => {
+      for (;;) {
+        const command = await nextCommand();
+        const name = typeof command === "string" ? command : command?.name;
+        if (name === "refresh-approvals") this.refreshApprovals(commandCx, true);
+        if (name === "open-approvals") this.openHistory();
+      }
+    });
+  }
+
+  openHistory() {
+    openOverlay({
+      mod: "cli-alert-history",
+      kind: "dialog",
+      width: 460,
+      height: 380,
+      props: { mode: "dialog" },
+    });
+  }
+
+  refreshApprovals(cx, announce) {
+    if (this.loadingApprovals) {
+      this.refreshAgain = true;
+      return;
+    }
+    this.loadingApprovals = true;
+    cx.spawn(async refreshCx => {
+      let pending = [];
+      try {
+        const result = await approvalCommand("pending");
+        const items = result.code === 0 ? JSON.parse(result.stdout) : [];
+        if (Array.isArray(items)) pending = items.filter(validRequest);
+      } catch {}
+      const fresh = pending.filter(item => !this.pending.some(previous => previous.token === item.token));
+      const changed = fresh.length > 0 || pending.length !== this.pending.length;
+      this.pending = pending;
+      this.loadingApprovals = false;
+      if (announce && fresh.length) {
+        const records = fresh.map(item => ({
+          type: "blocked", time: Date.now(), label: item.agent + " · 权限确认", terminal: item.terminal,
+        }));
+        setShared(ALERT_HISTORY_KEY, [...records, ...readRecords()].slice(0, MAX_ALERT_RECORDS));
+        notify({
+          title: "有权限请求待确认",
+          body: fresh.length === 1 ? fresh[0].agent + " · " + fresh[0].terminal : fresh.length + " 条新请求",
+          level: "warning",
+          action: { name: "cli-alert-history.open-approvals" },
+        });
+      }
+      if (changed) refreshCx.notify();
+      if (this.refreshAgain) {
+        this.refreshAgain = false;
+        this.refreshApprovals(refreshCx, announce);
+      }
+    });
+  }
+
+  resolveApproval(item, choice, overlay, cx) {
+    if (this.resolving.has(item.token)) return;
+    this.resolving.add(item.token);
+    cx.notify();
+    cx.spawn(async actionCx => {
+      try {
+        const result = await approvalCommand("respond", item.token, choice);
+        if (choice !== "review" && result.code !== 0) {
+          notify({ title: "这条请求已结束或已在其他地方处理", level: "warning" });
+        }
+      } catch {
+        notify({ title: "无法连接权限确认服务，请查看会话", level: "warning" });
+      } finally {
+        this.resolving.delete(item.token);
+      }
+      if (choice === "review") {
+        run("pane.focus", { terminal: item.terminal });
+        if (overlay) closeOverlay(overlay);
+        return;
+      }
+      this.refreshApprovals(actionCx, false);
+      actionCx.notify();
+    });
+  }
+
+  approvalCard(item, t, overlay) {
+    const action = (choice, label, tone) => Button.new(item.token + "-" + choice)
+      .h(27).px(8).rounded(5).text_size(12).text_color(tone).bg(t.raised).cursor_pointer()
+      .hover(s => s.bg(t.hover)).disabled(this.resolving.has(item.token))
+      .accessibility_label(label).on_click((_e, cx) => this.resolveApproval(item, choice, overlay, cx)).child(label);
+    return v_flex().w_full().min_w(0).flex_none().p(10).gap(5).rounded(6)
+      .border_1().border_color(t.border).bg(t.surface)
+      .child(div().text_size(13).font_semibold().text_color(t.blocked).child(item.agent + " · " + item.terminal + " · 待确认"))
+      .child(div().w_full().text_size(12).text_color(t.foreground).child(item.command))
+      .child(div().w_full().text_size(11).text_color(t.dim).child(item.cwd))
+      .child(h_flex().gap(6).items_center()
+        .child(action("allow", "仅允许本次", t.accent))
+        .child(action("deny", "拒绝", t.blocked))
+        .child(action("review", "在会话中确认", t.foreground)));
   }
 
   render() {
@@ -134,8 +252,9 @@ export default class CliAlertHistory extends View {
   renderStatusButton(records) {
     const t = theme();
     const latest = records[0];
-    const dotColor = latest?.type === "blocked" ? t.blocked : latest?.type === "done" ? t.done : t.dim;
-    const tip = records.length > 0 ? `消息记录（最近 ${records.length} 条）` : "消息记录";
+    const pending = this.pending.length;
+    const dotColor = pending || latest?.type === "blocked" ? t.blocked : latest?.type === "done" ? t.done : t.dim;
+    const tip = pending ? pending + " 条权限请求待确认" : records.length > 0 ? `消息记录（最近 ${records.length} 条）` : "消息记录";
 
     return h_flex().id("alert-history-bar").size_full().pl(2).pr(10).gap(6).items_center().justify_end()
       .bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
@@ -149,18 +268,10 @@ export default class CliAlertHistory extends View {
         .accessibility_label("消息记录")
         .tooltip(tip)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => {
-          openOverlay({
-            mod: "cli-alert-history",
-            kind: "dialog",
-            width: 460,
-            height: 380,
-            props: { mode: "dialog" },
-          });
-        })
+        .on_click(() => this.openHistory())
         .child(h_flex().gap(5).items_center().whitespace_nowrap()
           .child(div().size(6).rounded(3).flex_none().bg(dotColor))
-          .child("消息记录")));
+          .child(pending ? "待确认 " + pending : "消息记录")));
   }
 
   renderDialog(records, overlay) {
@@ -186,11 +297,12 @@ export default class CliAlertHistory extends View {
         })
         .child(svg("mods/pane/close.svg").size(12)));
 
-    const body = records.length === 0
+    const body = records.length === 0 && this.pending.length === 0
       ? v_flex().id("alert-history-empty").flex_1().min_h(0).w_full().p(24).gap(6).items_center().justify_center()
         .child(div().text_size(13).text_color(t.muted).child("暂无消息记录"))
         .child(div().text_size(11.8).text_color(t.dim).child("代理任务完成或需要你确认时将在此记录"))
       : v_flex().id("alert-history-list").flex_1().min_h(0).w_full().p(10).gap(6).overflow_y_scrollbar()
+        .children(this.pending.map(item => this.approvalCard(item, t, overlay)))
         .children(records.map((rec, index) => {
           const isBlocked = rec.type === "blocked";
           const statusColor = isBlocked ? t.blocked : t.done;

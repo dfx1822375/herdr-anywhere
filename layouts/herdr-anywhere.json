@@ -73,6 +73,19 @@
           ]
         },
         {
+          "id": "sidebar-agent-quota",
+          "type": "block",
+          "size": {
+            "px": 34
+          },
+          "content": {
+            "mod": "cli-quota",
+            "props": {
+              "mode": "entry"
+            }
+          }
+        },
+        {
           "id": "sidebar-footer",
           "type": "block",
           "size": {

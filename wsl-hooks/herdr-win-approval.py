@@ -68,14 +68,40 @@ def notify(agent, terminal, token, command, cwd):
     ], check=True, timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def pending_requests():
+    directory = ticket_dir()
+    requests = []
+    now = time.monotonic()
+    for metadata in directory.glob("*.json"):
+        token = metadata.stem
+        if not TOKEN.fullmatch(token) or not (directory / token).is_socket():
+            continue
+        try:
+            request = json.loads(metadata.read_text())
+            if request["deadline"] > now:
+                requests.append({
+                    "token": token,
+                    **{key: request[key] for key in ("agent", "terminal", "command", "cwd")},
+                })
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    return sorted(requests, key=lambda request: request["token"])
+
+
 def read_decision(agent, terminal, command, cwd):
     token = secrets.token_hex(20)
     path = ticket_dir() / token
+    metadata = path.with_suffix(".json")
+    temporary = path.with_suffix(".tmp")
     with socket.socket(socket.AF_UNIX) as server:
         server.bind(str(path))
         try:
             server.listen(2)
             deadline = time.monotonic() + TIMEOUT
+            temporary.write_text(json.dumps({
+                "deadline": deadline, "agent": agent, "terminal": terminal, "command": command, "cwd": cwd,
+            }))
+            temporary.replace(metadata)
             notify(agent, terminal, token, command, cwd)
             while (remaining := deadline - time.monotonic()) > 0:
                 server.settimeout(remaining)
@@ -93,6 +119,8 @@ def read_decision(agent, terminal, command, cwd):
                         continue
         finally:
             path.unlink(missing_ok=True)
+            metadata.unlink(missing_ok=True)
+            temporary.unlink(missing_ok=True)
     return None
 
 
@@ -130,6 +158,9 @@ def hook(agent):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if args == ["pending"]:
+        print(json.dumps(pending_requests()))
+        sys.exit(0)
     if len(args) == 3 and args[0] == "respond":
         sys.exit(answer(*args[1:]))
     if len(args) == 1 and args[0] in ("Codex", "Claude Code"):

@@ -40,6 +40,7 @@
 ### 🖥️ 桌面多项目 AI 指挥台
 
 - **中文多级项目分组树（`cli-projects`）**：支持置顶、折叠分组、实时运行态图标（运行中 / 待确认 / 已完成 / 空闲）与在线会话数统计；左栏收窄后自动切换紧凑图标栏；添加项目支持系统选择器 + WSL `wslpath` 自动转换。
+- **统一查看账号额度（`cli-quota`）**：鼠标悬停左侧 **Agent 额度** 弹出富交互速览卡片（`HoverCard`），支持 5 小时 / 周限额迷你进度条与原地刷新；点击进入双列总览面板，一屏查看 Codex、Antigravity 各模型组与 Claude Code 的剩余额度、三档语义预警、恢复倒计时与 Claude 一键采样配置。
 - **单窗格精确会话 Token 用量（`cli-pane` + `cli-usage`）**：每个 Codex / Claude Code / Antigravity 窗格顶栏内置 **`会话用量`** 按钮，按 PID 精确锁定当前会话，每 12 秒自动刷新请求数、非缓存输入、缓存读写、输出与上下文占比。
 - **Windows 桌面通知 + 消息记录 + 一键快捷审批（`cli-tabs` + `cli-alert-history` + `wsl-hooks`）**：
   - 任务完成或卡在审批时弹出 Windows Toast，点击直达对应窗格；右下角 **`消息记录`** 留存最近 100 条提醒；
@@ -75,6 +76,7 @@ herdr-anywhere/
 │   ├── cli-projects/                  # 左侧中文项目分组树（初始为空模板）
 │   ├── cli-tabs/                      # 顶部标签栏与 Windows 弹窗通知
 │   ├── cli-pane/                      # 窗格顶栏（会话用量 + 一键接入 T3）
+│   ├── cli-quota/                     # 账号限额与恢复时间
 │   ├── cli-usage/                     # 会话精确 Token 统计
 │   ├── cli-alert-history/             # 右下角消息记录（最近 100 条）
 │   └── cli-t3-sync/                   # 右下角 T3 批量同步弹窗
@@ -100,7 +102,7 @@ Agent 会按 Herdr `AGENTS.md` 规范自动审计权限、复制 `layouts/` 与 
 
 ### 方式二：一键脚本安装（Windows + WSL）
 
-1. **安装桌面端布局与 6 个 Mod（Windows PowerShell）**：
+1. **安装桌面端布局与 Mod（Windows PowerShell）**：
    ```powershell
    git clone https://github.com/dfx1822375/herdr-anywhere.git
    cd herdr-anywhere
@@ -112,6 +114,8 @@ Agent 会按 Herdr `AGENTS.md` 规范自动审计权限、复制 `layouts/` 与 
    .\install.ps1 -IncludePrograms
    ```
    装完后在 Herdr 里按 `Ctrl+Shift+L` 切到 **`herdr-anywhere`** 即可。
+
+   如需采集 Claude Code 额度，在 WSL 中进入仓库目录，运行 `python3 mods/cli-quota/quota.py configure-claude`。已有状态栏时，命令会给出可附加到现有脚本的采样指令。支持的订阅会话收到回复后，Claude Code 才会提供额度数据。 [Claude Code 状态栏字段](https://code.claude.com/docs/en/statusline)
 
 2. **（可选，强烈推荐）启用手机 T3 无缝续聊 + Antigravity 额度（WSL 终端）**：
    > 前置条件：WSL 中已安装并运行 `herdr-core`（`hc`）与 `t3`（T3 Code Server）。

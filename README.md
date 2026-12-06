@@ -41,6 +41,7 @@ If you run multiple AI coding CLIs (`Codex`, `Claude Code`, `Antigravity`) every
 
 - **Grouped Project Tree (`cli-projects`)**: pinned section on top, collapsible folders, real-time status icons (working / blocked / done / idle), and active session counts. Automatically collapses into a compact icon rail when narrowed; supports native folder picking with automatic WSL `wslpath` conversion.
 - **Exact Per-Pane Session Token Usage (`cli-pane` + `cli-usage`)**: every Codex / Claude Code / Antigravity pane header includes a **`会话用量`** button locked to that exact pane's PID and native session UUID, refreshing every 12 seconds with request count, uncached input, cache read/write, output, context percentage, and estimated cost.
+- **Account Limits (`cli-quota`)**: hover **Agent 额度** in the sidebar for an interactive quick-view `HoverCard` with live 5-hour/weekly progress bars and in-place refresh, or open the full tab for a 2-column overview of Codex, Antigravity model groups, and Claude Code with semantic status colors, reset countdowns, and one-click Claude sampling setup.
 - **Windows Toast Alerts + Alert History + Quick Toast Approval (`cli-tabs` + `cli-alert-history` + `wsl-hooks`)**:
   - Pops a Windows Toast notification whenever an agent finishes or blocks on approval; clicking jumps straight to the source pane. Bottom-right **`消息记录`** keeps the latest 100 alerts.
   - Optional `wsl-hooks/herdr-win-approval.py` adds **Allow once / Deny / View session** action buttons directly inside the Windows Toast for short Codex / Claude Code shell permission prompts—approve without even switching windows.
@@ -75,6 +76,7 @@ herdr-anywhere/
 │   ├── cli-projects/                  # Grouped project tree sidebar (clean empty catalog)
 │   ├── cli-tabs/                      # Workspace tab bar & Windows Toast notifier
 │   ├── cli-pane/                      # Pane header (Session Usage + one-click T3 bind)
+│   ├── cli-quota/                     # Account usage limits and reset times
 │   ├── cli-usage/                     # Exact PID-to-session token usage tracker
 │   ├── cli-alert-history/             # Bottom-right alert history popup (last 100 alerts)
 │   └── cli-t3-sync/                   # Bottom-right T3 batch sync manager
@@ -100,7 +102,7 @@ Following Herdr's `AGENTS.md` workflow, the agent will audit permissions, copy `
 
 ### Option 2: Scripted Install (Windows + WSL)
 
-1. **Install the desktop layout & 6 mods (Windows PowerShell)**:
+1. **Install the desktop layout and mods (Windows PowerShell)**:
    ```powershell
    git clone https://github.com/dfx1822375/herdr-anywhere.git
    cd herdr-anywhere
@@ -112,6 +114,8 @@ Following Herdr's `AGENTS.md` workflow, the agent will audit permissions, copy `
    .\install.ps1 -IncludePrograms
    ```
    Then press `Ctrl+Shift+L` in Herdr and select **`herdr-anywhere`**.
+
+   For Claude Code limits, run `python3 mods/cli-quota/quota.py configure-claude` from the repository in WSL. The command preserves an existing status-line configuration and prints the sampler command if you need to add it to your script. Claude Code supplies quota data after an eligible subscription session receives a reply. [Claude Code status-line fields](https://code.claude.com/docs/en/statusline)
 
 2. **(Optional, Recommended) Enable T3 Mobile Continuation + Antigravity Quotas (WSL)**:
    > Prerequisite: `herdr-core` (`hc`) and `t3` (T3 Code Server) installed and running in WSL.

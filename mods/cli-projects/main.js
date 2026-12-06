@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { Button, Input, InputState, ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, exec, layout, machines, notify, openOverlay, pickFolder, props, run, setShared, shared, spaces, theme } from "herdr";
+import { closeOverlay, exec, knownAgents, layout, machines, notify, openOverlay, pickFolder, props, run, setShared, shared, spaces, theme } from "herdr";
 import { initial } from "./catalog.js";
 
 const T3_SYNC_WRAPPER = 'exec "$HOME/.local/bin/herdr-t3-sync" "$@"';
@@ -119,21 +119,53 @@ function removeGroup(group) {
 }
 
 function popup(mode, data = {}, dialog = false) {
+  const heights = { "project-form": 345, "group-form": 268, "agent-form": 248, "project-menu": 392, "icon-menu": 392 };
   openOverlay({
     mod, kind: dialog ? "dialog" : "popup", width: dialog ? 440 : 254,
-    height: dialog ? 344 : mode === "project-menu" ? 360 : mode === "icon-menu" ? 392 : 350, props: { mode, ...data }
+    height: heights[mode] ?? (dialog ? 344 : 350), props: { mode, ...data }
   });
 }
 
-function launch(project, terminal = false) {
-  const argv = !terminal && project.tool === "codex"
-    ? ["codex", "--no-daemon", "--approve-for-me"]
-    : undefined;
-  const args = { folder: project.folder || undefined, ...(argv ? { argv } : {}) };
-  if (project.space) {
-    run("tab.new", { ...args, space: project.space.id, ...(argv ? { name: "Codex" } : {}) });
-  } else {
-    run("space.new", { ...args, machine: project.machine ?? "", name: project.name, ...(argv ? { tab: "Codex" } : {}) });
+function groupTool(state, id) {
+  const groups = new Map(state.groups.map(group => [group.id, group]));
+  const seen = new Set();
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const group = groups.get(id);
+    if (!group || group.tool !== undefined) return group?.tool ?? null;
+    id = group.parent;
+  }
+  return null;
+}
+
+function agentName(key) {
+  return { codex: "Codex", claude: "Claude Code", antigravity: "Antigravity" }[key] ?? key;
+}
+
+function launchLabel(project) {
+  return project.tool ? "启动 " + agentName(project.tool) : "新建终端";
+}
+
+async function launch(project, terminal = false) {
+  try {
+    const machine = project.space?.machine ?? project.machine ?? "";
+    let agent;
+    if (!terminal && project.tool) {
+      agent = (await knownAgents({ on: machine || null }))
+        .find(item => item.key === project.tool && item.installed);
+      if (!agent?.run?.length) {
+        notify({ title: agentName(project.tool) + " 当前不可用", body: "请在项目菜单里更换快速启动 Agent，或新建普通终端。", level: "warning" });
+        return;
+      }
+    }
+    const args = { folder: project.folder || undefined, ...(agent ? { argv: agent.run } : {}) };
+    if (project.space) {
+      run("tab.new", { ...args, space: project.space.id, ...(agent ? { name: agent.name } : {}) });
+    } else {
+      run("space.new", { ...args, machine, name: project.name, ...(agent ? { tab: agent.name } : {}) });
+    }
+  } catch {
+    notify({ title: "无法读取全局 Agent 启动配置", level: "error" });
   }
 }
 
@@ -235,16 +267,28 @@ export default class ProjectSidebar extends View {
     this.focusedField = null;
     if (!p.mode) return;
     if (p.mode.endsWith("-form")) {
-      this.name = InputState.new({ value: p.name ?? "", placeholder: p.mode === "group-form" ? "分组名称" : "项目名称" });
+      const state = model();
+      const group = state.groups.find(item => item.id === p.id);
+      const project = p.mode === "agent-form" ? projectsWithSpaces(state, spaces()).find(item => item.id === p.id) : null;
+      this.machine = project?.machine ?? p.machine ?? spaces().find(space => space.active)?.machine
+        ?? machines().find(machine => machine.name === "wsl")?.name ?? "";
+      this.tool = p.mode === "agent-form" ? project?.tool ?? null : groupTool(state, p.id ?? p.group ?? p.parent);
+      this.agents = [];
+      this.agentRequest = 0;
+      this.loadAgents(cx);
+      if (p.mode === "agent-form") {
+        this.agentProject = project;
+        return;
+      }
+      this.name = InputState.new({ value: group?.name ?? p.name ?? "", placeholder: p.mode === "group-form" ? "分组名称" : "项目名称" });
       this.name.on("submit", (_e, cx) => this.submit(cx));
       this.name.on("focus", (_e, cx) => { this.focusedField = "name"; cx.notify(); });
-      this.name.on("blur", (_e, cx) => { if (this.focusedField === "name") { this.focusedField = null; cx.notify(); } });
+      this.name.on("blur", (_e, cx) => { if (this.focusedField === "name") this.focusedField = null; cx.notify(); });
       if (p.mode === "project-form") {
         this.folder = InputState.new({ value: p.folder ?? "", placeholder: "/home/… 或 C:\\…" });
         this.folder.on("submit", (_e, cx) => this.submit(cx));
         this.folder.on("focus", (_e, cx) => { this.focusedField = "folder"; cx.notify(); });
-        this.folder.on("blur", (_e, cx) => { if (this.focusedField === "folder") { this.focusedField = null; cx.notify(); } });
-        this.machine = p.machine ?? spaces().find(space => space.active)?.machine ?? machines().find(machine => machine.name === "wsl")?.name ?? "";
+        this.folder.on("blur", (_e, cx) => { if (this.focusedField === "folder") this.focusedField = null; cx.notify(); });
       }
       this.name.focus();
       cx.timer.after(300, () => this.name.focus());
@@ -253,6 +297,45 @@ export default class ProjectSidebar extends View {
       this.menuFocus.focus();
       this.menuIndex = 0;
     }
+  }
+
+  loadAgents(cx) {
+    const request = ++this.agentRequest;
+    const machine = this.machine;
+    this.agents = [];
+    this.agentHint = "正在读取全局 Agent…";
+    cx.spawn(async loadCx => {
+      try {
+        const agents = await knownAgents({ on: machine || null });
+        if (request !== this.agentRequest) return;
+        this.agents = agents.filter(agent => agent.installed);
+        this.agentHint = this.agents.length ? "" : "此环境没有已安装的 Agent";
+      } catch {
+        if (request !== this.agentRequest) return;
+        this.agentHint = "无法读取此环境的 Agent";
+      }
+      loadCx.notify();
+    });
+  }
+
+  agentChoices(p, t) {
+    const choices = [{ key: null, name: "普通终端" }, ...this.agents];
+    if (this.tool && !choices.some(agent => agent.key === this.tool)) {
+      choices.push({ key: this.tool, name: agentName(this.tool) });
+    }
+    return v_flex().w_full().gap(5).flex_none()
+      .child(div().text_size(12).text_color(t.muted).child(p.mode === "group-form" ? "分组默认 Agent" : "快速启动 Agent"))
+      .child(h_flex().id("project-agent-options").w_full().min_w(0).h(32).items_center().gap(6).overflow_x_scrollbar()
+        .children(choices.map(agent => {
+          const selected = agent.key === this.tool;
+          return button("project-agent-" + (agent.key ?? "shell"), agent.name, agent.name, (_e, cx) => {
+            this.tool = agent.key;
+            cx.notify();
+          }).h(27).px(8).flex_none().whitespace_nowrap().selected(selected)
+            .text_color(selected ? t.foreground : t.muted)
+            .bg(selected ? t.selected : t.surface).border_color(selected ? t.accent : t.border);
+        })))
+      .when(Boolean(this.agentHint), el => el.child(div().text_size(11).text_color(t.dim).child(this.agentHint)));
   }
 
   browseFolder(cx) {
@@ -293,6 +376,12 @@ export default class ProjectSidebar extends View {
     if (this.browsing) return;
     const p = props();
     const state = model();
+    if (p.mode === "agent-form") {
+      const project = projectsWithSpaces(state, spaces()).find(item => item.id === p.id);
+      if (project) setProject(project, { tool: this.tool });
+      closeOverlay(p.overlay);
+      return;
+    }
     const name = this.name.value().trim();
     let error;
     if (!name) error = "请输入名称";
@@ -300,9 +389,9 @@ export default class ProjectSidebar extends View {
       const group = state.groups.find(item => item.id === p.id);
       const parent = group?.parent ?? p.parent ?? null;
       if (state.groups.some(item => item.id !== p.id && item.parent === parent && item.name === name)) error = "同级已有这个分组";
-      else if (group) store({ groups: state.groups.map(item => item.id === group.id ? { ...item, name } : item) });
+      else if (group) store({ groups: state.groups.map(item => item.id === group.id ? { ...item, name, tool: this.tool } : item) });
       else store({
-        groups: [...state.groups, { id: `group-${Date.now()}`, name, parent }],
+        groups: [...state.groups, { id: `group-${Date.now()}`, name, parent, tool: this.tool }],
         collapsed: state.collapsed.filter(id => id !== parent)
       });
     } else {
@@ -315,7 +404,7 @@ export default class ProjectSidebar extends View {
       else {
         const group = p.group ?? null;
         store({
-          projects: [...state.projects, { id: `project-${Date.now()}`, name, folder, machine: this.machine, group, tool: null }],
+          projects: [...state.projects, { id: `project-${Date.now()}`, name, folder, machine: this.machine, group, tool: this.tool }],
           collapsed: state.collapsed.filter(id => id !== group),
           hiddenDirectories: (state.hiddenDirectories ?? []).filter(item => item !== key),
         });
@@ -333,7 +422,8 @@ export default class ProjectSidebar extends View {
     return v_flex().w_full().p(16).gap(11).bg(t.popover).text_color(t.foreground).text_size(13)
       .on_key_down(e => { if (e.key === "escape") closeOverlay(p.overlay); })
       .child(div().text_size(15).font_semibold().child(p.title))
-      .child(field(this.name, "name").accessibility_label("名称"))
+      .when(Boolean(this.name), el => el.child(field(this.name, "name").accessibility_label("名称")))
+      .when(Boolean(this.agentProject), el => el.child(div().text_color(t.muted).truncate().child(this.agentProject.name)))
       .when(Boolean(this.folder), el => el
         .child(h_flex().items_center().gap(7)
           .child(field(this.folder, "folder").flex_1().min_w(0).accessibility_label("项目目录"))
@@ -345,13 +435,18 @@ export default class ProjectSidebar extends View {
             const value = machine.name ?? "";
             const on = value === this.machine;
             return button(`machine-${value}`, value || "本机", value || "本机", (_e, cx) => {
-              this.machine = value; cx.notify();
+              if (this.machine !== value) {
+                this.machine = value;
+                this.loadAgents(cx);
+                cx.notify();
+              }
             }).h(28).px(10).disabled(Boolean(this.browsing)).selected(on)
               .border_color(on ? t.accent : t.border)
               .bg(on ? t.selected : t.surface)
               .text_color(on ? t.foreground : t.muted);
           }))))
-      .child(div().min_h(17).text_size(12).text_color(t.blocked).child(this.error ?? ""))
+      .child(this.agentChoices(p, t))
+      .when(Boolean(this.error), el => el.child(div().text_size(12).text_color(t.blocked).child(this.error)))
       .child(h_flex().justify_end().gap(8)
         .child(button("cancel", "取消", "取消", () => closeOverlay(p.overlay))
           .h(30).px(12).border_color(t.border).bg(t.surface))
@@ -367,7 +462,8 @@ export default class ProjectSidebar extends View {
     let items = [];
     if (p.mode === "project-menu" && project) {
       items = [
-        [project.tool ? "启动 Codex" : "新建终端", () => launch(project)],
+        [launchLabel(project), () => launch(project)],
+        ["快速启动 Agent…", () => popup("agent-form", { title: "快速启动 Agent", id: p.id }, true)],
         ...(project.tool ? [["新建普通终端", () => launch(project, true)]] : []),
         ...(project.machine === "wsl" && project.folder ? [
           ["接入 T3（手机可用 /resume 切会话）", () => syncProjectToT3(project, false)],
@@ -394,7 +490,7 @@ export default class ProjectSidebar extends View {
       items = [
         ["添加项目…", () => popup("project-form", { title: "添加项目", group: group.id }, true)],
         ["新建子分组…", () => popup("group-form", { title: "新建子分组", parent: group.id }, true)],
-        ["重命名分组…", () => popup("group-form", { title: "重命名分组", id: group.id, name: group.name }, true)],
+        ["编辑分组与默认 Agent…", () => popup("group-form", { title: "编辑分组", id: group.id, name: group.name }, true)],
         ["更换图标…", () => popup("icon-menu", { id: p.id, target: "group" })],
         ["移除分组（保留项目）", () => removeGroup(group)]
       ];
@@ -425,7 +521,7 @@ export default class ProjectSidebar extends View {
       closeOverlay(p.overlay);
       items[index][1](cx);
     };
-    return v_flex().id("project-menu").track_focus(this.menuFocus).max_h(p.mode === "icon-menu" ? 386 : 348).p(5).gap(2).overflow_y_scrollbar()
+    return v_flex().id("project-menu").track_focus(this.menuFocus).max_h(p.mode === "icon-menu" || p.mode === "project-menu" ? 386 : 348).p(5).gap(2).overflow_y_scrollbar()
       .bg(t.popover).text_color(t.foreground).text_size(13)
       .on_key_down((e, cx) => {
         if (e.key === "escape") closeOverlay(p.overlay);
@@ -465,7 +561,7 @@ export default class ProjectSidebar extends View {
     const id = `${pinned ? "pin" : "project"}-${project.id}`;
     const active = this.selected ? this.selected === project.id : Boolean(space?.active);
     const statusText = { blocked: "等待输入", working: "运行中", done: "已完成", idle: "空闲" }[space?.status];
-    const title = [project.name, project.folder, statusText, space ? `${space.tabs.length} 个标签页` : "未启动"].filter(Boolean).join("\n");
+    const title = [project.name, project.folder, launchLabel(project), statusText, space ? `${space.tabs.length} 个标签页` : "未启动"].filter(Boolean).join("\n");
     const stateIcon = statusGlyph(space?.status, t);
     const detail = active && !narrow ? [
       project.machine === "wsl" ? "WSL" : project.machine || "Windows",
@@ -531,7 +627,7 @@ export default class ProjectSidebar extends View {
           store({ pinned: toggle(model().pinned, project.id) });
           cx.notify();
         }))
-        .child(actionIcon(`run-${id}`, "terminal", project.tool ? "启动 Codex" : "新建终端", active ? t.foreground : t.muted, (_e, cx) => {
+        .child(actionIcon(`run-${id}`, "terminal", launchLabel(project), active ? t.foreground : t.muted, (_e, cx) => {
           this.selected = null;
           launch(project);
           cx.notify();

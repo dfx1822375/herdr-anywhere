@@ -19,13 +19,13 @@ Copy-Item -Force (Join-Path $RepoRoot "themes\herdr-workbench.json") (Join-Path 
 Copy-Item -Force (Join-Path $RepoRoot "layouts\herdr-anywhere.json") (Join-Path $LayoutsDst "herdr-anywhere.json")
 Write-Host "  [+] layouts\herdr-anywhere.json"
 
-# 2. Install all 6 custom mods (never touches shared.json, data/, or built-in mods)
-$Mods = @("cli-projects", "cli-tabs", "cli-pane", "cli-usage", "cli-alert-history", "cli-t3-sync")
+# 2. Install the custom mods (never touches shared.json, data/, or built-in mods)
+$Mods = @("cli-projects", "cli-tabs", "cli-pane", "cli-usage", "cli-alert-history", "cli-t3-sync", "cli-quota")
 foreach ($m in $Mods) {
   $src = Join-Path $RepoRoot "mods\$m"
   $dst = Join-Path $ModsDst $m
   New-Item -ItemType Directory -Force -Path $dst | Out-Null
-  Get-ChildItem -Path $src -File | ForEach-Object {
+  Get-ChildItem -Path $src -File -Exclude "test_*.py" | ForEach-Object {
     Copy-Item -Force $_.FullName (Join-Path $dst $_.Name)
   }
   Write-Host "  [+] mods\$m"
