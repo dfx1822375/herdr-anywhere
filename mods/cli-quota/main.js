@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { Button, HoverCard, h_flex, v_flex } from "gpui-base";
-import { appHome, checking, exec, layout, notify, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, updates, window } from "herdr";
+import { appHome, checking, exec, layout, notify, panes, props, run, setShared, settings, shared, spaces, theme, updates, window } from "herdr";
 
 const providers = [
   { id: "codex", name: "Codex", icon: "codex" },
@@ -28,7 +28,7 @@ function kubaiUi(name, size = 15) {
   return image(`mods/cli-projects/icons/${dark ? "ui-dark" : "ui-light"}/${name}.svg`).w(size).h(size).flex_none();
 }
 
-async function showInsights() {
+function showInsights() {
   const active = spaces().find(space => space.active);
   const tabIds = new Set(active?.tabs.map(tab => tab.id) ?? []);
   const open = panes().find(pane => pane.mod === "insights" && tabIds.has(pane.tab));
@@ -36,11 +36,6 @@ async function showInsights() {
     const zoomed = panes().find(pane => pane.tab === open.tab && pane.zoomed);
     if (zoomed && zoomed.pane !== open.pane) run("pane.zoom", { pane: zoomed.pane });
     return run("pane.focus", { pane: open.pane });
-  }
-  const entry = await readTextFile(appHome() + "/mods/insights/main.js").catch(() => null);
-  if (!entry) {
-    notify({ title: "请先安装 Herdr Insights Mod", level: "info" });
-    return;
   }
   return run("tab.new", { name: "Insights", mod: "insights" });
 }
@@ -601,16 +596,16 @@ export default class AgentQuota extends View {
     const hasUpdate = Boolean(updates()?.app?.ready);
 
     const quotaTrigger = compact
-      ? Button.new("quota-dock-open").size(30).px(0).rounded(7).justify_center().relative().cursor_pointer()
+      ? Button.new("quota-dock-open").size(26).px(0).rounded(6).justify_center().relative().cursor_pointer()
           .border_1().border_color(active ? t.accent : "#00000000")
           .bg(active ? t.selected : t.chrome)
           .hover(s => s.bg(active ? t.selected : t.hover))
           .accessibility_label("打开 Agent 额度")
           .on_mouse_down("left", stop)
           .on_click(() => showQuota())
-          .child(kubaiUi("gauge", 16))
-          .when(lowAlert, el => el.child(div().size(5).rounded_full().bg(lowestTone).absolute().top(5).right(5)))
-      : Button.new("quota-dock-open").h(28).px(8).rounded(7).cursor_pointer()
+          .child(kubaiUi("gauge", 14))
+          .when(lowAlert, el => el.child(div().size(5).rounded_full().bg(lowestTone).absolute().top(4).right(4)))
+      : Button.new("quota-dock-open").h(24).px(7).rounded(6).cursor_pointer()
           .border_1().border_color(active ? t.accent : t.border)
           .bg(active ? t.selected : t.surface)
           .text_color(active ? t.foreground : t.muted)
@@ -618,17 +613,17 @@ export default class AgentQuota extends View {
           .accessibility_label("打开 Agent 额度")
           .on_mouse_down("left", stop)
           .on_click(() => showQuota())
-          .child(h_flex().items_center().gap(6).text_size(11.5)
-            .child(kubaiUi("gauge", 14))
+          .child(h_flex().items_center().gap(5).text_size(11.5)
+            .child(kubaiUi("gauge", 13))
             .child(div().text_color(active ? t.foreground : t.muted).child("额度"))
             .when(Boolean(lowest), el => el
-              .child(h_flex().w(26).h(4).rounded(2).bg(t.raised).overflow_hidden().flex_none()
+              .child(h_flex().w(24).h(4).rounded(2).bg(t.raised).overflow_hidden().flex_none()
                 .child(div().h_full().flex_1().flex_grow(fillRatio).rounded(2).bg(lowestTone))
                 .when(fillRatio < 1, bar => bar.child(div().flex_1().flex_grow(1 - fillRatio))))
               .child(div().font_semibold().text_size(11).text_color(lowestTone).child(formatPercent(lowest.remaining)))));
 
     const dockIcon = (id, iconName, tip, action, dot = false) =>
-      Button.new(id).size(28).px(0).flex_none().justify_center().rounded(7).relative().cursor_pointer()
+      Button.new(id).size(24).px(0).flex_none().justify_center().rounded(6).relative().cursor_pointer()
         .border_1().border_color("#00000000")
         .bg(t.chrome)
         .hover(s => s.bg(t.hover))
@@ -636,8 +631,8 @@ export default class AgentQuota extends View {
         .accessibility_label(tip).tooltip(tip)
         .on_mouse_down("left", stop)
         .on_click(action)
-        .child(kubaiUi(iconName, 15))
-        .when(dot, el => el.child(div().size(5).rounded_full().bg(t.accent).absolute().top(5).right(5)));
+        .child(kubaiUi(iconName, 14))
+        .when(dot, el => el.child(div().size(5).rounded_full().bg(t.accent).absolute().top(4).right(4)));
 
     return h_flex().id("quota-dock-bar").size_full().items_center().bg(t.chrome).border_t(1).border_color(t.border)
       .when(compact, el => el.justify_center())

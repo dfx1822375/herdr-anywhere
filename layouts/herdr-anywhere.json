@@ -57,7 +57,7 @@
           "id": "sidebar-dock",
           "type": "block",
           "size": {
-            "px": 44
+            "px": 34
           },
           "content": {
             "mod": "cli-quota",
@@ -166,7 +166,7 @@
           "id": "status",
           "type": "row",
           "size": {
-            "px": 28
+            "px": 34
           },
           "resizable": false,
           "children": [

@@ -171,9 +171,9 @@ function removeGroup(group) {
 
 function popup(mode, data = {}, dialog = false) {
   const heights = {
-    "project-form": 438,
-    "group-form": 292,
-    "agent-form": 248,
+    "project-form": 460,
+    "group-form": 300,
+    "agent-form": 256,
     "project-menu": 332,
     "group-menu": 208,
     "icon-menu": 392,
@@ -603,60 +603,61 @@ export default class ProjectSidebar extends View {
       .h(34).px(10).rounded(7).border_1()
       .border_color(this.focusedField === key ? t.accent : t.input)
       .bg(t.background).text_color(t.foreground);
-    const iconChoices = KUBAI_PROJECT_ICONS.slice(0, 12);
+    const iconChoices = KUBAI_PROJECT_ICONS.slice(0, 11);
 
-    return v_flex().w_full().p(16).gap(12).bg(t.popover).text_color(t.foreground).text_size(13)
+    return v_flex().size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(13)
       .on_key_down(e => { if (e.key === "escape") closeOverlay(p.overlay); })
-      .child(h_flex().justify_between().items_center()
+      .child(h_flex().flex_none().px(16).pt(14).pb(10).justify_between().items_center().border_b(1).border_color(t.border)
         .child(div().text_size(15).font_semibold().child(p.title))
         .child(div().id("form-close").size(24).flex().items_center().justify_center().rounded(5).cursor_pointer()
           .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => closeOverlay(p.overlay))
           .child(svg("mods/pane/close.svg").size(12))))
-      .when(Boolean(this.name), el => el.child(v_flex().gap(4)
-        .child(div().text_size(11.5).font_medium().text_color(t.muted).child(p.mode === "group-form" ? "分组名称（目录名）" : "项目名称"))
-        .child(field(this.name, "name").accessibility_label("名称"))))
-      .when(Boolean(this.agentProject), el => el.child(div().text_color(t.muted).truncate().child(this.agentProject.name)))
-      .when(Boolean(this.folder), el => el
-        .child(v_flex().gap(4)
-          .child(div().text_size(11.5).font_medium().text_color(t.muted).child("项目目录"))
-          .child(h_flex().items_center().gap(7)
-            .child(field(this.folder, "folder").flex_1().min_w(0).accessibility_label("项目目录"))
-            .when(!this.machine || this.machine === "wsl", row => row.child(
-              button("browse", "浏览文件夹", "浏览…", (_e, cx) => this.browseFolder(cx))
-                .h(34).px(11).flex_none().border_color(t.input).bg(t.surface).disabled(Boolean(this.browsing))))))
-        .child(v_flex().gap(5)
-          .child(div().text_size(11.5).font_medium().text_color(t.muted).child("运行环境"))
-          .child(h_flex().gap(6).items_center()
-            .children(machines().map(machine => {
-              const value = machine.name ?? "";
-              const on = value === this.machine;
-              return button(`machine-${value}`, value || "本机", value || "本机", (_e, cx) => {
-                if (this.machine !== value) {
-                  this.machine = value;
-                  this.loadAgents(cx);
+      .child(v_flex().id("form-body").flex_1().min_h(0).px(16).py(12).gap(11).overflow_y_scrollbar()
+        .when(Boolean(this.name), el => el.child(v_flex().gap(4)
+          .child(div().text_size(11.5).font_medium().text_color(t.muted).child(p.mode === "group-form" ? "分组名称（目录名）" : "项目名称"))
+          .child(field(this.name, "name").accessibility_label("名称"))))
+        .when(Boolean(this.agentProject), el => el.child(div().text_color(t.muted).truncate().child(this.agentProject.name)))
+        .when(Boolean(this.folder), el => el
+          .child(v_flex().gap(4)
+            .child(div().text_size(11.5).font_medium().text_color(t.muted).child("项目目录"))
+            .child(h_flex().items_center().gap(7)
+              .child(field(this.folder, "folder").flex_1().min_w(0).accessibility_label("项目目录"))
+              .when(!this.machine || this.machine === "wsl", row => row.child(
+                button("browse", "浏览文件夹", "浏览…", (_e, cx) => this.browseFolder(cx))
+                  .h(34).px(11).flex_none().border_color(t.input).bg(t.surface).disabled(Boolean(this.browsing))))))
+          .child(v_flex().gap(5)
+            .child(div().text_size(11.5).font_medium().text_color(t.muted).child("运行环境"))
+            .child(h_flex().gap(6).items_center()
+              .children(machines().map(machine => {
+                const value = machine.name ?? "";
+                const on = value === this.machine;
+                return button(`machine-${value}`, value || "本机", value || "本机", (_e, cx) => {
+                  if (this.machine !== value) {
+                    this.machine = value;
+                    this.loadAgents(cx);
+                    cx.notify();
+                  }
+                }).h(27).px(10).text_size(12).disabled(Boolean(this.browsing)).selected(on)
+                  .border_color(on ? t.accent : t.border)
+                  .bg(on ? t.selected : t.surface)
+                  .text_color(on ? t.foreground : t.muted);
+              }))))
+          .child(v_flex().gap(5)
+            .child(div().text_size(11.5).font_medium().text_color(t.muted).child("Kubai 项目图标"))
+            .child(h_flex().gap(5).flex_wrap()
+              .children(iconChoices.map(([id, label]) => {
+                const on = this.pickedIcon === id;
+                return button(`pick-ico-${id}`, label, kubaiProj(id, 19), (_e, cx) => {
+                  this.pickedIcon = id;
                   cx.notify();
-                }
-              }).h(27).px(10).text_size(12).disabled(Boolean(this.browsing)).selected(on)
-                .border_color(on ? t.accent : t.border)
-                .bg(on ? t.selected : t.surface)
-                .text_color(on ? t.foreground : t.muted);
-            }))))
-        .child(v_flex().gap(5)
-          .child(div().text_size(11.5).font_medium().text_color(t.muted).child("Kubai 项目图标"))
-          .child(h_flex().gap(5).flex_wrap()
-            .children(iconChoices.map(([id, label]) => {
-              const on = this.pickedIcon === id;
-              return button(`pick-ico-${id}`, label, kubaiProj(id, 20), (_e, cx) => {
-                this.pickedIcon = id;
-                cx.notify();
-              }).size(32).px(0).justify_center().tooltip(label)
-                .border_color(on ? t.accent : t.border)
-                .bg(on ? t.selected : t.surface);
-            })))))
-      .child(this.agentChoices(p, t))
-      .when(Boolean(this.error), el => el.child(div().text_size(12).text_color(t.blocked).child(this.error)))
-      .child(h_flex().justify_end().gap(8).pt(2)
+                }).size(32).px(0).justify_center().tooltip(label)
+                  .border_color(on ? t.accent : t.border)
+                  .bg(on ? t.selected : t.surface);
+              })))))
+        .child(this.agentChoices(p, t))
+        .when(Boolean(this.error), el => el.child(div().text_size(12).text_color(t.blocked).child(this.error))))
+      .child(h_flex().flex_none().px(16).py(11).justify_end().gap(8).border_t(1).border_color(t.border)
         .child(button("cancel", "取消", "取消", () => closeOverlay(p.overlay))
           .h(30).px(12).border_color(t.border).bg(t.surface))
         .child(button("save", "保存", "保存", (_e, cx) => this.submit(cx))

@@ -24,12 +24,13 @@ const clean = s => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace
 
 function label(tab, lead) {
   const prog = lead?.program?.name;
-  const base = tab.named ? tab.name : prog ?? "Terminal";
+  const named = tab.named && String(tab.name ?? "").trim();
+  const base = named || prog || "Terminal";
   if (!lead?.program?.agent) return base;
   const live = clean(lead.title);
   const path = /^[~/]|^[A-Za-z]:\\/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
   const telling = live && live !== lead.terminal && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== lead.program.key;
-  return (tab.name === prog || !tab.named) && telling ? live : base;
+  return (tab.name === prog || !named) && telling ? live : base;
 }
 
 function classifyTab(tab, lead) {
@@ -333,7 +334,7 @@ export default class CliTabs extends View {
             openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: activeEntry.tab.id, space: space.id } } });
           })
           .child(clusterGlyph(activeEntry.meta, true, t, 14))
-          .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_semibold().text_color(t.foreground).child(activeEntry.display))
+          .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_semibold().text_color(t.foreground).child(activeEntry.display || activeEntry.meta.label))
           .when(Boolean(statusBadge(activeEntry.tab.status, t)), el => el.child(statusBadge(activeEntry.tab.status, t)))
           .when(shown.length > 1, el => el
             .child(div().flex_none().text_size(11).text_color(t.dim).child(`${activeIdx + 1}/${shown.length}`))
