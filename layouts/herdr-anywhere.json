@@ -31,70 +31,38 @@
         {
           "id": "brand",
           "type": "block",
+          "content": {
+            "mod": "cli-projects",
+            "props": {
+              "mode": "brand"
+            }
+          },
           "size": {
             "px": 44
           },
-          "window_drag": true,
+          "window_drag": true
+        },
+        {
+          "id": "spaces",
+          "type": "block",
           "content": {
-            "mod": "workspace-chrome"
-          }
-        },
-        {
-          "id": "sidebar-lists",
-          "type": "column",
-          "divider": {
-            "width": 1,
-            "color": "#00000000",
-            "hover": "accent"
+            "mod": "cli-projects"
           },
-          "children": [
-            {
-              "id": "spaces",
-              "type": "block",
-              "size": {
-                "weight": 1.1
-              },
-              "min": 110,
-              "content": {
-                "mod": "cli-projects"
-              }
-            },
-            {
-              "id": "agents",
-              "type": "block",
-              "size": {
-                "weight": 1
-              },
-              "min": 110,
-              "content": {
-                "mod": "agents"
-              }
-            }
-          ]
+          "size": {
+            "weight": 1
+          },
+          "min": 140
         },
         {
-          "id": "sidebar-agent-quota",
+          "id": "sidebar-dock",
           "type": "block",
           "size": {
-            "px": 34
+            "px": 44
           },
           "content": {
             "mod": "cli-quota",
             "props": {
-              "mode": "entry"
-            }
-          }
-        },
-        {
-          "id": "sidebar-footer",
-          "type": "block",
-          "size": {
-            "px": 69
-          },
-          "content": {
-            "mod": "workspace-chrome",
-            "props": {
-              "footer": true
+              "mode": "dock"
             }
           }
         }

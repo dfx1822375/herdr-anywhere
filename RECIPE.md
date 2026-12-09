@@ -4,14 +4,11 @@ A desktop-to-mobile AI coding command center for Herdr (Windows + WSL), pairing 
 
 ## What you see
 
-- **Left sidebar (`sidebar`, 300px wide, `chrome` background, collapses to 44px compact rail / 76px on macOS):**
-  - Top (`brand`, 46px, draggable): built-in `workspace-chrome` brand header.
-  - Middle (`sidebar-lists`, split 1:1 with `min: 110px` each):
-    - Upper (`spaces`, `cli-projects`): grouped project tree with pinned section on top, collapsible folders, inline live status dot/spinner and active session count, pin & quick-launch buttons on hover, and `+` add-project/group controls.
-    - Lower (`agents`, built-in `agents`): live agent activity list across spaces.
-  - Bottom (`sidebar-footer`, 69px): built-in `workspace-chrome` (`{ "footer": true }`) settings/controls.
+- **Left sidebar (280px wide, collapsible to an icon rail):**
+  - The draggable header and the main area use `cli-projects`. Switch between the project tree and live agent activity using the `项目` and `动态` tabs.
+  - The bottom dock uses `cli-quota` to provide quota previews, Insights, machine controls, and settings.
 - **Right work column (`work`, `canvas` background):**
-  - Top (`tabs`, 42px, draggable, `cli-tabs`): workspace tab bar with agent status badges and Windows desktop toast notification triggers.
+  - Top (`tabs`, 44px, draggable, `cli-tabs`): switch between regular tabs and groups by agent or tool. Tabs show agent status and trigger Windows desktop notifications.
   - Main area (`work-body`, `padding: 8`, `gap: 8`):
     - Active terminal panes (`main`, `radius: 10`, `gap: 8`, `1px` `border` / `accent` on focus, `terminal_padding: [14, 12]`) with a 32px top header (`cli-pane`, always revealed) showing terminal title, `会话用量` (Session Usage) button for Codex/Claude/Antigravity panes, and `接入 T3` / `已接入 T3 ✓` one-click mobile sync toggle for WSL terminals.
     - Collapsible right utility panel (`panel`, 368px default, `min: 280`, `max: 900`, `hidden: true` by default) hosting built-in `files` and `changes` mods.
@@ -42,7 +39,7 @@ A desktop-to-mobile AI coding command center for Herdr (Windows + WSL), pairing 
 ## Built from
 
 - **Layout and theme:** `layouts/herdr-anywhere.json` and `themes/herdr-workbench.json`.
-- **Shipped Herdr mods used:** `workspace-chrome`, `agents`, `files`, `changes`, `workspace-status`.
+- **Shipped Herdr mods used:** `workspace-chrome`, `files`, `changes`, `workspace-status`.
 - **Custom mods included:**
   - `mods/cli-projects/` (`main.js`, `catalog.js`, `mod.json`, `DESIGN.md`): project tree & space/tab launcher.
   - `mods/cli-tabs/` (`main.js`, `alert-history.js`, `windows-alert.ps1`, `focus-alert.cs`, `focus-alert.ps1`, `focus-alert.vbs`, `mod.json`): tab bar & Windows Toast alerts.
@@ -66,7 +63,7 @@ A desktop-to-mobile AI coding command center for Herdr (Windows + WSL), pairing 
 - **Empty initial project catalog:** `mods/cli-projects/catalog.js` ships empty (`groups: [], projects: [], pinned: [], collapsed: []`); add your own projects via the sidebar `+` button.
 - **T3 buttons are optional:** If you do not install `herdr-t3-bridge` on WSL, simply ignore the `接入 T3` / `T3 同步` buttons or remove the `t3-sync` block from `layouts/herdr-anywhere.json`.
 - **Optional `focus-alert.exe`:** Binary executables are not committed to Git. `install.ps1` compiles `mods/cli-tabs/focus-alert.cs` locally using Windows `.NET csc.exe` when available; otherwise `windows-alert.ps1` automatically falls back to `focus-alert.vbs` / `focus-alert.ps1`.
-- **Third-party `insights` mod:** Not bundled here. If you separately install `herdr-insights`, you can add a 36px block `{ "mod": "cli-alert-history", "props": { "mode": "insights" } }` above `sidebar-footer`.
+- **Third-party Insights:** Install the `insights` mod separately to open it from the dock.
 
 ## Done when
 

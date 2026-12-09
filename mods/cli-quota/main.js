@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { Button, HoverCard, h_flex, v_flex } from "gpui-base";
-import { appHome, checking, exec, layout, notify, panes, props, run, setShared, settings, shared, spaces, theme, window } from "herdr";
+import { appHome, checking, exec, layout, notify, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, updates, window } from "herdr";
 
 const providers = [
   { id: "codex", name: "Codex", icon: "codex" },
@@ -19,8 +19,31 @@ const hasSnapshot = data => Number.isFinite(data?.checkedAt) && Array.isArray(da
   && data.groups.length > 0 && data.groups.every(group => group?.windows);
 const isWindows = () => window()?.platform === "windows" || /^[A-Z]:[\\/]|^\\\\/i.test(appHome());
 const clock = date => date.toTimeString().slice(0, 5);
-const entryMode = () => props()?.mode === "entry";
+const entryMode = () => props()?.mode === "entry" || props()?.mode === "dock";
+const dockMode = () => props()?.mode === "dock";
 const stop = (_e, cx) => cx.stop_propagation();
+
+function kubaiUi(name, size = 15) {
+  const dark = settings()?.dark !== false;
+  return image(`mods/cli-projects/icons/${dark ? "ui-dark" : "ui-light"}/${name}.svg`).w(size).h(size).flex_none();
+}
+
+async function showInsights() {
+  const active = spaces().find(space => space.active);
+  const tabIds = new Set(active?.tabs.map(tab => tab.id) ?? []);
+  const open = panes().find(pane => pane.mod === "insights" && tabIds.has(pane.tab));
+  if (open) {
+    const zoomed = panes().find(pane => pane.tab === open.tab && pane.zoomed);
+    if (zoomed && zoomed.pane !== open.pane) run("pane.zoom", { pane: zoomed.pane });
+    return run("pane.focus", { pane: open.pane });
+  }
+  const entry = await readTextFile(appHome() + "/mods/insights/main.js").catch(() => null);
+  if (!entry) {
+    notify({ title: "请先安装 Herdr Insights Mod", level: "info" });
+    return;
+  }
+  return run("tab.new", { name: "Insights", mod: "insights" });
+}
 
 function sidebarWidth(node) {
   if (node?.id === "sidebar") return node.size?.px;
@@ -357,7 +380,7 @@ export default class AgentQuota extends View {
       .on_mouse_down("left", stop)
       .child(h_flex().w_full().justify_between().items_center().gap(8)
         .child(h_flex().min_w(0).items_center().gap(6)
-          .child(svg("mods/workspace-chrome/clock.svg").size(13).flex_none().text_color(t.accent))
+          .child(kubaiUi("gauge", 14))
           .child(div().truncate().text_size(12.5).font_semibold().text_color(t.foreground).child("Agent 额度速览")))
         .child(h_flex().flex_none().items_center().gap(5)
           .child(Button.new("quota-hover-refresh").h(22).px(7).rounded(5).text_size(11)
@@ -445,7 +468,7 @@ export default class AgentQuota extends View {
       .on_mouse_down("left", stop)
       .on_click(() => showQuota())
       .child(h_flex().min_w(0).items_center().gap(6).text_size(12)
-        .child(svg("mods/workspace-chrome/clock.svg").size(14).flex_none())
+        .child(kubaiUi("gauge", 15))
         .when(!compact, el => el.child(div().truncate().child("Agent 额度"))))
       .when(compact && lowAlert, el => el.child(div().size(5).rounded_full().bg(lowestTone).absolute().top(5).right(5)))
       .when(!compact && Boolean(lowest), el => el.child(h_flex().flex_none().items_center().gap(4)
@@ -562,8 +585,86 @@ export default class AgentQuota extends View {
           .children(periods.map(([key, label]) => quotaTile(`tile-${id}-${gi}-${key}`, label, group.windows[key], t, now))))));
   }
 
+  renderDock(t) {
+    const rawSidebar = sidebarWidth(layout());
+    const effectiveWidth = Number.isFinite(rawSidebar) && rawSidebar > 0
+      ? rawSidebar
+      : (Number.isFinite(this.entryWidth) && this.entryWidth > 0 ? this.entryWidth : 272);
+    const compact = effectiveWidth < 160;
+    const active = isQuotaActive();
+    const now = Date.now();
+    const summary = summarizeQuotas(id => readCachedSnapshot(id, this.data[id], now), now);
+    const lowest = summary.lowest;
+    const lowestTone = lowest ? quotaTone(lowest.remaining, false, t) : t.dim;
+    const lowAlert = Boolean(lowest && lowest.remaining <= 30);
+    const fillRatio = lowest ? Math.max(0.05, Math.min(1, lowest.remaining / 100)) : 0;
+    const hasUpdate = Boolean(updates()?.app?.ready);
+
+    const quotaTrigger = compact
+      ? Button.new("quota-dock-open").size(30).px(0).rounded(7).justify_center().relative().cursor_pointer()
+          .border_1().border_color(active ? t.accent : "#00000000")
+          .bg(active ? t.selected : t.chrome)
+          .hover(s => s.bg(active ? t.selected : t.hover))
+          .accessibility_label("打开 Agent 额度")
+          .on_mouse_down("left", stop)
+          .on_click(() => showQuota())
+          .child(kubaiUi("gauge", 16))
+          .when(lowAlert, el => el.child(div().size(5).rounded_full().bg(lowestTone).absolute().top(5).right(5)))
+      : Button.new("quota-dock-open").h(28).px(8).rounded(7).cursor_pointer()
+          .border_1().border_color(active ? t.accent : t.border)
+          .bg(active ? t.selected : t.surface)
+          .text_color(active ? t.foreground : t.muted)
+          .hover(s => s.bg(active ? t.selected : t.hover).text_color(t.foreground))
+          .accessibility_label("打开 Agent 额度")
+          .on_mouse_down("left", stop)
+          .on_click(() => showQuota())
+          .child(h_flex().items_center().gap(6).text_size(11.5)
+            .child(kubaiUi("gauge", 14))
+            .child(div().text_color(active ? t.foreground : t.muted).child("额度"))
+            .when(Boolean(lowest), el => el
+              .child(h_flex().w(26).h(4).rounded(2).bg(t.raised).overflow_hidden().flex_none()
+                .child(div().h_full().flex_1().flex_grow(fillRatio).rounded(2).bg(lowestTone))
+                .when(fillRatio < 1, bar => bar.child(div().flex_1().flex_grow(1 - fillRatio))))
+              .child(div().font_semibold().text_size(11).text_color(lowestTone).child(formatPercent(lowest.remaining)))));
+
+    const dockIcon = (id, iconName, tip, action, dot = false) =>
+      Button.new(id).size(28).px(0).flex_none().justify_center().rounded(7).relative().cursor_pointer()
+        .border_1().border_color("#00000000")
+        .bg(t.chrome)
+        .hover(s => s.bg(t.hover))
+        .focus(s => s.border_color(t.accent))
+        .accessibility_label(tip).tooltip(tip)
+        .on_mouse_down("left", stop)
+        .on_click(action)
+        .child(kubaiUi(iconName, 15))
+        .when(dot, el => el.child(div().size(5).rounded_full().bg(t.accent).absolute().top(5).right(5)));
+
+    return h_flex().id("quota-dock-bar").size_full().items_center().bg(t.chrome).border_t(1).border_color(t.border)
+      .when(compact, el => el.justify_center())
+      .when(!compact, el => el.px(8).justify_between().gap(4))
+      .on_size_change((size, sizeCx) => {
+        const zoom = Number(settings()?.zoom) > 0 ? Number(settings().zoom) : 1;
+        const nextWidth = size.width / zoom;
+        if (!Number.isFinite(this.entryWidth) || Math.abs(nextWidth - this.entryWidth) >= 2) {
+          this.entryWidth = nextWidth;
+          sizeCx.notify();
+        }
+      })
+      .child(HoverCard.new("quota-dock-hover")
+        .anchor("bottom_left")
+        .open_delay(180)
+        .close_delay(280)
+        .trigger(quotaTrigger)
+        .content(this.renderHoverCard(summary, t, now)))
+      .when(!compact, el => el.child(h_flex().flex_none().items_center().gap(2)
+        .child(dockIcon("dock-insights", "chart-bar", "Insights 用量统计", () => showInsights()))
+        .child(dockIcon("dock-machine", "server", "添加 / 管理远端主机", () => run("mod.open", { name: "machine-add" })))
+        .child(dockIcon("dock-settings", "settings", "应用设置", () => run("app.settings"), hasUpdate))));
+  }
+
   render() {
     const t = theme();
+    if (dockMode()) return this.renderDock(t);
     if (entryMode()) return this.renderEntry(t);
     const now = Date.now();
     const anyLoading = this.loading.size > 0;

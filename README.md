@@ -39,6 +39,8 @@ If you run multiple AI coding CLIs (`Codex`, `Claude Code`, `Antigravity`) every
 
 ### 🖥️ Desktop Multi-Project AI Command Center
 
+Switch between projects and live agents in the sidebar, and group workspace tabs by agent or tool. The bottom dock provides quota previews, settings, machine controls, and an entry for the optional Insights mod.
+
 - **Grouped Project Tree (`cli-projects`)**: pinned section on top, collapsible folders, real-time status icons (working / blocked / done / idle), and active session counts. Automatically collapses into a compact icon rail when narrowed; supports native folder picking with automatic WSL `wslpath` conversion.
 - **Exact Per-Pane Session Token Usage (`cli-pane` + `cli-usage`)**: every Codex / Claude Code / Antigravity pane header includes a **`会话用量`** button locked to that exact pane's PID and native session UUID, refreshing every 12 seconds with request count, uncached input, cache read/write, output, context percentage, and estimated cost.
 - **Account Limits (`cli-quota`)**: hover **Agent 额度** in the sidebar for an interactive quick-view `HoverCard` with live 5-hour/weekly progress bars and in-place refresh, or open the full tab for a 2-column overview of Codex, Antigravity model groups, and Claude Code with semantic status colors, reset countdowns, and one-click Claude sampling setup.

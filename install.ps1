@@ -25,11 +25,18 @@ foreach ($m in $Mods) {
   $src = Join-Path $RepoRoot "mods\$m"
   $dst = Join-Path $ModsDst $m
   New-Item -ItemType Directory -Force -Path $dst | Out-Null
-  Get-ChildItem -Path $src -File -Exclude "test_*.py" | ForEach-Object {
-    Copy-Item -Force $_.FullName (Join-Path $dst $_.Name)
+  Get-ChildItem -Path (Join-Path $src "*") -File -Exclude "test_*.py" | ForEach-Object {
+    $fileDst = Join-Path $dst $_.Name
+    if ($m -ne "cli-projects" -or $_.Name -ne "catalog.js" -or !(Test-Path $fileDst)) {
+      Copy-Item -Force $_.FullName $fileDst
+    }
   }
   Write-Host "  [+] mods\$m"
 }
+
+$ProjectIconsDst = Join-Path $ModsDst "cli-projects\icons"
+New-Item -ItemType Directory -Force -Path $ProjectIconsDst | Out-Null
+Copy-Item -Recurse -Force (Join-Path $RepoRoot "mods\cli-projects\icons\*") $ProjectIconsDst
 
 # 3. Optionally install programs.json (with backup if one already exists)
 if ($IncludePrograms) {
